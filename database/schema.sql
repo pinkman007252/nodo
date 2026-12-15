@@ -226,6 +226,13 @@ create policy path_videos_admin on learning_path_videos for all using (is_admin(
 create policy progress_own on learning_path_progress for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy reviews_admin on content_reviews for all using (is_admin()) with check (is_admin());
 
+-- Table grants for Supabase anon/authenticated roles (RLS policies above still enforce row access).
+grant usage on schema public to anon, authenticated;
+grant select on public.categories, public.videos, public.video_categories, public.learning_paths, public.learning_path_videos to anon, authenticated;
+grant insert, update, delete on public.categories, public.videos, public.video_categories, public.learning_paths, public.learning_path_videos to authenticated;
+grant select, insert, update, delete on public.profiles, public.user_interests, public.playlists, public.playlist_videos, public.saved_videos, public.watch_history, public.video_notes, public.ratings, public.learning_path_progress, public.content_reviews to authenticated;
+grant select on public.user_roles to authenticated;
+
 -- ---------- category seed (taxonomy only; no videos) ----------
 insert into categories (name, slug, description) values
  ('Technology','technology','How the tools and systems around us are built and why they work.'),

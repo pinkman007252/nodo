@@ -14,7 +14,7 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(helmet());
-  const origins = env.FRONTEND_URL.split(',').map((s) => s.trim()).filter(Boolean);
+  const origins = env.FRONTEND_URL.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
   app.use(cors({
     origin: (origin, cb) => (!origin || origins.includes(origin) ? cb(null, true) : cb(new ApiError(403, 'cors_forbidden', 'Origin not allowed.'))),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],

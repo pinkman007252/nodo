@@ -6,7 +6,7 @@
 4. Grant yourself admin (see `database.md`).
 5. Settings -> API: copy the URL, anon key and service-role key.
 ## 2. Backend on Render
-New Web Service from the repo. Root directory `backend`. Build `npm install && npm run build`. Start `npm start`. Health check path `/health`.
+New Web Service from the repo. Root directory `backend`. Build `npm install --include=dev && npm run build`. Start `npm start`. Health check path `/health`.
 Env: `NODE_ENV=production`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `YOUTUBE_API_KEY`, `FRONTEND_URL=https://<your-vercel-domain>` (comma-separate extra origins). Render sets `PORT`.
 ## 3. Frontend on Vercel
 Import the repo, root directory `frontend`, framework Vite. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL=https://<render-service>.onrender.com`. `vercel.json` handles SPA routing.
