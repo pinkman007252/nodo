@@ -1,4 +1,4 @@
-# NODO (Nodopamine)
+# NerdStream
 *Less scrolling. More thinking.* A long-form knowledge video discovery platform. Editors approve YouTube videos (10 minutes or longer); people discover, save, take notes and follow learning paths. Playback uses the official YouTube player.
 
 ## Layout
@@ -9,7 +9,7 @@
 2. `cp .env.example backend/.env` and `frontend/.env`, then fill in the values for each (see the file's two sections).
 3. `cd backend && npm install && npm run dev` (port 4000) · `cd frontend && npm install && npm run dev` (port 5173).
 4. Sign up in the app, then make yourself admin: see `docs/database.md`.
-5. In **Admin -> Find on YouTube** (needs `YOUTUBE_API_KEY`) or by pasting a URL, import videos, review them, approve them. The public catalogue stays empty until you do; NODO ships no fake videos.
+5. In **Admin -> Find on YouTube** (needs `YOUTUBE_API_KEY`) or by pasting a URL, import videos, review them, approve them. The public catalogue stays empty until you do; NerdStream ships no fake videos.
 
 ## Tests
 `cd backend && npm test` · `cd frontend && npm test` · type checks: `npm run typecheck` in each.

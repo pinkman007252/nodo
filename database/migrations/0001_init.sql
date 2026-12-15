@@ -1,4 +1,4 @@
--- NODO schema. Run in the Supabase SQL editor (or via the CLI as a migration).
+-- NerdStream schema. Run in the Supabase SQL editor (or via the CLI as a migration).
 create extension if not exists pgcrypto;
 
 create type review_status as enum ('pending','approved','rejected','archived');

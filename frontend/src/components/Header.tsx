@@ -49,12 +49,12 @@ export default function Header() {
           <button className="btn ghost icon-btn" aria-label="Toggle navigation" onClick={handleMenuClick}>
             <Menu size={20} />
           </button>
-          <Link to="/" aria-label="NODO home"><Logo /></Link>
+          <Link to="/" aria-label="NerdStream home"><Logo /></Link>
         </div>
 
         <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) go(q.trim()); }}>
           <input
-            id="nodo-search"
+            id="nerdstream-search"
             value={q}
             onChange={(e) => { setQ(e.target.value); setOpen(true); }}
             onFocus={() => setOpen(true)}

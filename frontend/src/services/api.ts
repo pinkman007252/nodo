@@ -20,7 +20,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   try {
     res = await fetch(`${BASE}/api${path}${qs}`, { method: opts.method ?? 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
   } catch {
-    throw new ApiError(0, 'network', 'Cannot reach the NODO server. Check your connection and try again.');
+    throw new ApiError(0, 'network', 'Cannot reach the NerdStream server. Check your connection and try again.');
   }
   if (res.status === 204) return { data: undefined as T };
   const json = await res.json().catch(() => null);

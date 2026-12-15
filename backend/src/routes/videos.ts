@@ -143,12 +143,12 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   const { id } = idParam.parse(req.params);
   if (useLocalCatalog) {
     const local = getLocalVideoById(id);
-    if (!local) throw new ApiError(404, 'video_not_found', 'This video is not available in the NODO catalogue.');
+    if (!local) throw new ApiError(404, 'video_not_found', 'This video is not available in the NerdStream catalogue.');
     return ok(res, local);
   }
   const { data, error } = await publicClient().from('videos').select(VIDEO_SELECT).eq('id', id).maybeSingle();
   if (error) dbError(error);
-  if (!data) throw new ApiError(404, 'video_not_found', 'This video is not available in the NODO catalogue.');
+  if (!data) throw new ApiError(404, 'video_not_found', 'This video is not available in the NerdStream catalogue.');
   const { data: related } = await publicClient().from('videos').select(VIDEO_SELECT)
     .eq('category_id', data.category_id ?? '00000000-0000-0000-0000-000000000000').neq('id', id).limit(6);
   ok(res, { ...data, related: related ?? [] });

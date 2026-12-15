@@ -32,7 +32,7 @@ export default function Paths() {
         <p className="muted">Ordered sequences from curated talks, so each video builds on the last.</p>
       </section>
       {q.isLoading ? <VideoGridSkeleton n={3} /> : q.isError ? <ErrorState error={q.error} retry={() => q.refetch()} /> :
-        !q.data?.length ? <Empty title="No learning paths yet" body="Paths are created by NODO editors from approved videos." /> :
+        !q.data?.length ? <Empty title="No learning paths yet" body="Paths are created by NerdStream editors from approved videos." /> :
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(310px,1fr))' }}>
             {q.data.map((p) => {
               const done = p.progress?.completed_videos.length ?? 0;

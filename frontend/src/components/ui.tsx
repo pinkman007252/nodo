@@ -4,12 +4,12 @@ import { ApiError } from '../services/api';
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span className="logo" aria-label="NODO">
+    <span className="logo" aria-label="NerdStream">
       <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
         <circle cx="12" cy="16" r="6" fill="none" stroke="var(--accent)" strokeWidth="3" />
         <circle cx="23" cy="16" r="3" fill="var(--accent)" />
       </svg>
-      <span>NODO</span>
+      <span>NerdStream</span>
     </span>
   );
 }

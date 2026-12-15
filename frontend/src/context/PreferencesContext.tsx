@@ -31,9 +31,9 @@ interface PrefsCtx {
 
 const Ctx = createContext<PrefsCtx | null>(null);
 
-const readJson = <T,>(key: string, fallback: T): T => {
+const readJson = <T,>(key: string, fallback: T, legacyKey?: string): T => {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -42,36 +42,36 @@ const readJson = <T,>(key: string, fallback: T): T => {
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = readJson<Theme | null>('nodo:theme', null);
+    const saved = readJson<Theme | null>('nerdstream:theme', null, 'nodo:theme');
     if (saved === 'light' || saved === 'dark') return saved;
     return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   });
-  const [useVideoFrames, setUseVideoFrames] = useState<boolean>(() => readJson('nodo:frames', false));
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readJson('nodo:sideCollapsed', false));
+  const [useVideoFrames, setUseVideoFrames] = useState<boolean>(() => readJson('nerdstream:frames', false, 'nodo:frames'));
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readJson('nerdstream:sideCollapsed', false, 'nodo:sideCollapsed'));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [localSaved, setLocalSaved] = useState<Video[]>(() => readJson('nodo:watchLater', []));
-  const [localHistory, setLocalHistory] = useState<LocalHistoryEntry[]>(() => readJson('nodo:localHistory', []));
+  const [localSaved, setLocalSaved] = useState<Video[]>(() => readJson('nerdstream:watchLater', [], 'nodo:watchLater'));
+  const [localHistory, setLocalHistory] = useState<LocalHistoryEntry[]>(() => readJson('nerdstream:localHistory', [], 'nodo:localHistory'));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem('nodo:theme', JSON.stringify(theme));
+    localStorage.setItem('nerdstream:theme', JSON.stringify(theme));
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem('nodo:frames', JSON.stringify(useVideoFrames));
+    localStorage.setItem('nerdstream:frames', JSON.stringify(useVideoFrames));
   }, [useVideoFrames]);
 
   useEffect(() => {
-    localStorage.setItem('nodo:sideCollapsed', JSON.stringify(sidebarCollapsed));
+    localStorage.setItem('nerdstream:sideCollapsed', JSON.stringify(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
   useEffect(() => {
-    localStorage.setItem('nodo:watchLater', JSON.stringify(localSaved));
+    localStorage.setItem('nerdstream:watchLater', JSON.stringify(localSaved));
   }, [localSaved]);
 
   useEffect(() => {
-    localStorage.setItem('nodo:localHistory', JSON.stringify(localHistory));
+    localStorage.setItem('nerdstream:localHistory', JSON.stringify(localHistory));
   }, [localHistory]);
 
   const value = useMemo<PrefsCtx>(() => ({

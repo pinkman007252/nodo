@@ -1059,7 +1059,7 @@ const SEEDS: SeedInput[] = [
     hnSummary: '12 HN recommenders · recommended in 10 months, 2021–2024',
     tags: ['dopamine', 'motivation', 'focus', 'addiction', 'neuroscience'],
     description: 'Deep dive into dopamine neural circuits, baseline vs. peak dynamics, reward prediction error, and practical protocols for sustained focus and motivation.',
-    editorial: 'Directly relevant to NODO’s core thesis: understanding why cheap spikes drain motivation.',
+    editorial: 'Directly relevant to NerdStream’s core thesis: understanding why cheap spikes drain motivation.',
   },
   {
     id: '20000000-0000-4000-8000-000000000055',

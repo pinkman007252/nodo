@@ -437,7 +437,7 @@ values
    'ht:andrew-huberman', 'Andrew Huberman', 'https://i.ytimg.com/vi/QmOF0crdyRU/hqdefault.jpg',
    8192, 'en', 'beginner', '2021-09-27T12:00:00Z',
    (select id from categories where slug = 'psychology'), 'approved',
-   'Directly relevant to NODO''s core thesis: understanding why cheap spikes drain motivation.', false),
+   'Directly relevant to NerdStream''s core thesis: understanding why cheap spikes drain motivation.', false),
 
   ('20000000-0000-4000-8000-000000000055', 'LkH2r-sNjQs',
    'Why Electronic Voting Is Still A Bad Idea',

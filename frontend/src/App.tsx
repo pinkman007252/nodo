@@ -48,7 +48,7 @@ function Shell() {
 
       if (e.key === '/') {
         e.preventDefault();
-        document.getElementById('nodo-search')?.focus();
+        document.getElementById('nerdstream-search')?.focus();
       } else if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((v) => !v);

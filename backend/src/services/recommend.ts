@@ -90,7 +90,7 @@ export function rankVideos(
 }
 
 export function explain(reasons: string[]): string {
-  if (!reasons.length) return 'Editorially approved and relevant to the topics NODO covers.';
+  if (!reasons.length) return 'Editorially approved and relevant to the topics NerdStream covers.';
   const uniq = [...new Set(reasons)];
   return `Recommended because ${uniq.length > 1 ? uniq.slice(0, -1).join(', ') + ' and ' + uniq[uniq.length - 1] : uniq[0]}.`;
 }

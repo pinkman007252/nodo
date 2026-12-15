@@ -25,7 +25,7 @@ export default function Onboarding() {
     <div className="container auth"><div className="panel" style={{ width: 'min(640px,100%)' }}>
       <div className="steps" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
       {step === 0 && <div className="stack">
-        <h1>Welcome to NODO{profile?.display_name ? `, ${profile.display_name}` : ''}.</h1>
+        <h1>Welcome to NerdStream{profile?.display_name ? `, ${profile.display_name}` : ''}.</h1>
         <p className="muted">Your curiosity deserves better content. Let’s build your knowledge feed. Everything after this is optional.</p>
       </div>}
       {step === 1 && <div className="stack"><h2>What do you want to learn about?</h2><p className="muted">Pick as many as you like, or skip.</p>

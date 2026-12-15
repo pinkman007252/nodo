@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { Logo } from '../components/ui';
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset';
-const TITLES: Record<Mode, string> = { login: 'Welcome back', register: 'Create your NODO account', forgot: 'Reset your password', reset: 'Choose a new password' };
+const TITLES: Record<Mode, string> = { login: 'Welcome back', register: 'Create your NerdStream account', forgot: 'Reset your password', reset: 'Choose a new password' };
 
 export default function Auth({ mode }: { mode: Mode }) {
   const auth = useAuth();
