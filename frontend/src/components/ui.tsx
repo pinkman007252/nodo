@@ -6,8 +6,8 @@ export function Logo({ size = 28 }: { size?: number }) {
   return (
     <span className="logo" aria-label="NerdStream">
       <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-        <circle cx="12" cy="16" r="6" fill="none" stroke="var(--accent)" strokeWidth="3" />
-        <circle cx="23" cy="16" r="3" fill="var(--accent)" />
+        <rect x="2" y="4" width="28" height="24" rx="7" fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+        <polygon points="13,10.5 23,16 13,21.5" fill="var(--accent)" />
       </svg>
       <span>NerdStream</span>
     </span>
