@@ -9,7 +9,7 @@ import { bucketRange } from '../utils/duration.js';
 import { idParam, videoListQuery, pagination } from '../validators/index.js';
 import { explain, rankVideos, type Candidate, type UserSignals } from '../services/recommend.js';
 
-export const VIDEO_SELECT = '*, category:categories(id,name,slug)';
+export const VIDEO_SELECT = '*, category:categories!videos_category_id_fkey(id,name,slug)';
 const router = Router();
 
 const clean = (q: string) => q.replace(/[,()%*\\"':]/g, ' ').replace(/\s+/g, ' ').trim();
