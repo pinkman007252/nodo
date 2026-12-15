@@ -45,7 +45,7 @@ export default function Header() {
   return (
     <header className="header">
       <div className="header-inner" ref={box}>
-        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+        <div className="header-left">
           <button className="btn ghost icon-btn" aria-label="Toggle navigation" onClick={handleMenuClick}>
             <Menu size={20} />
           </button>
@@ -75,10 +75,10 @@ export default function Header() {
           )}
         </form>
 
-        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        <div className="header-actions">
           <button
             type="button"
-            className="btn ghost icon-btn"
+            className="btn ghost icon-btn hide-mobile"
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts & display (?)"
             onClick={() => setShortcutsOpen(true)}
