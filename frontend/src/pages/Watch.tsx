@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, ExternalLink, Flame, ListPlus, Play, Star, Trash2 } from 'lucide-react';
+import { Check, Clock, ExternalLink, Flame, ListPlus, Play, Star } from 'lucide-react';
 import { get, send, ApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
-import type { Note, Playlist, Video, VideoState } from '../types';
+import type { Playlist, Video, VideoState } from '../types';
 import YouTubePlayer, { type PlayerHandle } from '../components/YouTubePlayer';
+import NotesEditor from '../components/NotesEditor';
 import { ErrorState, Modal } from '../components/ui';
 import { VideoCard } from '../components/VideoCard';
 import { cap, formatDate, formatDuration } from '../utils';
@@ -22,9 +23,11 @@ export default function Watch() {
   const [playerErr, setPlayerErr] = useState('');
   const [plOpen, setPlOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [seekStart, setSeekStart] = useState<number | null>(null);
 
   useEffect(() => {
     setPlaying(false);
+    setSeekStart(null);
     setPlayerErr('');
   }, [id]);
 
@@ -92,7 +95,7 @@ export default function Watch() {
           <YouTubePlayer
             youtubeId={v.youtube_video_id}
             autoplay
-            startSeconds={s && !s.history?.completed ? s.history?.last_position_seconds : 0}
+            startSeconds={seekStart ?? (s && !s.history?.completed ? s.history?.last_position_seconds : 0)}
             handleRef={handle}
             onError={setPlayerErr}
             onProgress={(t) => session && t > 0 && progress.mutate({ positionSeconds: t })}
@@ -187,7 +190,20 @@ export default function Watch() {
           </p>
         </div>
 
-        <Notes videoId={id} signedIn={!!session} />
+        <NotesEditor
+          video={v}
+          signedIn={!!session}
+          getTime={() => handle.current?.getTime() ?? s?.history?.last_position_seconds ?? 0}
+          onSeek={(sec) => {
+            if (!playing) {
+              setSeekStart(sec);
+              setPlaying(true);
+              if (!session) recordLocalWatch(v);
+            } else {
+              handle.current?.seekTo(sec);
+            }
+          }}
+        />
       </div>
 
       <aside className="stack" style={{ gap: 16 }}>
@@ -196,24 +212,6 @@ export default function Watch() {
       </aside>
       {plOpen && <PlaylistModal videoId={id} inIds={s?.playlistIds ?? []} onClose={() => setPlOpen(false)} />}
     </div></div>
-  );
-}
-
-function Notes({ videoId, signedIn }: { videoId: string; signedIn: boolean }) {
-  const qc = useQueryClient(); const [text, setText] = useState('');
-  const notes = useQuery({ queryKey: ['notes', videoId], enabled: signedIn, queryFn: async () => (await get<Note[]>(`/videos/${videoId}/notes`)).data });
-  const add = useMutation({ mutationFn: () => send('POST', `/videos/${videoId}/notes`, { content: text }), onSuccess: () => { setText(''); qc.invalidateQueries({ queryKey: ['notes', videoId] }); } });
-  const del = useMutation({ mutationFn: (id: string) => send('DELETE', `/notes/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['notes', videoId] }) });
-  return (
-    <div className="panel stack"><h3>Your notes</h3>
-      {!signedIn ? <p className="muted"><Link to="/login" style={{ textDecoration: 'underline' }}>Log in</Link> to sync private notes across devices.</p> : <>
-        <textarea className="textarea" aria-label="New note" value={text} maxLength={5000} onChange={(e) => setText(e.target.value)} placeholder="What did you learn? Only you can see this." />
-        <div><button className="btn primary sm" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}>Save note</button></div>
-        {(add.isError || del.isError) && <ErrorState error={add.error ?? del.error} />}
-        {notes.data?.map((n) => <div key={n.id} className="alert row between" style={{ alignItems: 'flex-start' }}><div><p style={{ whiteSpace: 'pre-line' }}>{n.content}</p><span className="faint">{formatDate(n.created_at)}</span></div>
-          <button className="btn ghost sm" aria-label="Delete note" onClick={() => del.mutate(n.id)}><Trash2 size={15} /></button></div>)}
-      </>}
-    </div>
   );
 }
 

@@ -15,7 +15,7 @@ function loadApi(): Promise<void> {
   }));
 }
 
-export interface PlayerHandle { getTime(): number }
+export interface PlayerHandle { getTime(): number; seekTo(seconds: number): void }
 interface Props {
   youtubeId: string; startSeconds?: number; autoplay?: boolean;
   onProgress?: (seconds: number) => void; onEnded?: (seconds: number) => void;
@@ -31,7 +31,10 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
   useEffect(() => {
     let player: any; let timer: number | undefined; let dead = false;
     const time = () => Math.floor(player?.getCurrentTime?.() ?? 0);
-    if (handleRef) handleRef.current = { getTime: time };
+    const seekTo = (seconds: number) => {
+      try { player?.seekTo?.(Math.max(0, Math.floor(seconds)), true); } catch { /* ignore */ }
+    };
+    if (handleRef) handleRef.current = { getTime: time, seekTo };
 
     loadApi().then(() => {
       if (dead || !host.current) return;

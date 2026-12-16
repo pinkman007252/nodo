@@ -129,6 +129,15 @@ router.delete('/playlists/:id/videos/:videoId', asyncHandler(async (req, res) =>
 }));
 
 // ---------- notes ----------
+router.get('/notes', asyncHandler(async (req, res) => {
+  const { data, error } = await db(req).from('video_notes')
+    .select(`*, video:videos(${VIDEO_SELECT})`)
+    .eq('user_id', req.user!.id)
+    .order('updated_at', { ascending: false })
+    .limit(200);
+  if (error) dbError(error);
+  ok(res, (data ?? []).filter((r: any) => r.video));
+}));
 router.get('/videos/:id/notes', asyncHandler(async (req, res) => {
   const { id } = idParam.parse(req.params);
   const { data, error } = await db(req).from('video_notes').select('*').eq('video_id', id).eq('user_id', req.user!.id).order('created_at', { ascending: false });

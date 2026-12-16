@@ -11,6 +11,7 @@ const Home = lazy(() => import('./pages/Home'));
 const Explore = lazy(() => import('./pages/Explore'));
 const SearchPage = lazy(() => import('./pages/Search'));
 const Watch = lazy(() => import('./pages/Watch'));
+const NotesPage = lazy(() => import('./pages/NotesPage'));
 const WatchLater = lazy(() => import('./pages/WatchLater'));
 const Library = lazy(() => import('./pages/Library'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
@@ -105,6 +106,7 @@ export default function App() {
         <Route path="explore" element={<Explore />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="watch/:id" element={<Watch />} />
+        <Route path="notes" element={<NotesPage />} />
         <Route path="watch-later" element={<WatchLater />} />
         <Route path="paths" element={<Paths />} />
         <Route path="paths/:id" element={<PathDetail />} />

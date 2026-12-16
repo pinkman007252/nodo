@@ -42,7 +42,7 @@ export const historyBody = z.object({
   positionSeconds: z.number().int().min(0).max(86400).default(0),
   completed: z.boolean().optional(),
 });
-export const noteBody = z.object({ content: z.string().trim().min(1).max(5000) });
+export const noteBody = z.object({ content: z.string().trim().min(1).max(20000) });
 export const ratingBody = z.object({ rating: z.number().int().min(1).max(5) });
 export const pathProgressBody = z.object({ videoId: uuid, completed: z.boolean().default(true) });
 

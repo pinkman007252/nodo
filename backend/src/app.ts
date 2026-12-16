@@ -19,7 +19,7 @@ export function createApp() {
     origin: (origin, cb) => (!origin || origins.includes(origin) ? cb(null, true) : cb(new ApiError(403, 'cors_forbidden', 'Origin not allowed.'))),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   }));
-  app.use(express.json({ limit: '50kb' }));
+  app.use(express.json({ limit: '500kb' }));
 
   if (env.NODE_ENV !== 'test') {
     // Log method, path and status only. Never headers (tokens) or bodies (passwords).

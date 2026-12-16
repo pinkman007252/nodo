@@ -30,7 +30,7 @@ describe('platform', () => {
 });
 
 describe('protected routes', () => {
-  it.each(['/api/library/saved', '/api/history', '/api/playlists', '/api/profile', '/api/videos/recommended', '/api/admin/dashboard'])(
+  it.each(['/api/library/saved', '/api/history', '/api/playlists', '/api/notes', '/api/profile', '/api/videos/recommended', '/api/admin/dashboard'])(
     '%s requires a token', async (p) => {
       const r = await request(app).get(p);
       expect(r.status).toBe(401);

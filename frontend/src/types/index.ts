@@ -17,7 +17,14 @@ export interface Profile {
 }
 export interface Playlist { id: string; name: string; description: string; videos: Video[]; created_at: string }
 export interface HistoryItem { id: string; last_position_seconds: number; watched_at: string; completed: boolean; video: Video }
-export interface Note { id: string; content: string; created_at: string; updated_at: string }
+export interface Note {
+  id: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+  video_id?: string;
+  video?: Video;
+}
 export interface LearningPath {
   id: string; title: string; description: string; difficulty: Difficulty; category: Category | null; videos: Video[];
   progress: { completed_videos: string[]; started: boolean; completed: boolean } | null;
