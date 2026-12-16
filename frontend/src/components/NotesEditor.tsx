@@ -370,7 +370,7 @@ export function KeepBlockComposer({
             <ListOrdered size={15} /><span>Numbers</span>
           </button>
           <button type="button" className={`tool-btn ${blocks[activeIndex]?.type === 'check' ? 'on' : ''}`} onClick={() => applyTypeToActive('check')} title="Checkboxes">
-            <CheckSquare size={15} /><span>Checkboxes</span>
+            <CheckSquare size={15} /><span>Checks</span>
           </button>
           <button type="button" className="tool-btn" onClick={() => insertAfterActive(createBlock('text'))} title="Add paragraph">
             <Type size={15} /><span>Text</span>
@@ -381,14 +381,14 @@ export function KeepBlockComposer({
             </button>
           )}
           <button type="button" className="tool-btn accent" disabled={busyImg} onClick={() => void handleCapture()} title="Capture video/screen frame at current position">
-            <Camera size={15} /><span>{busyImg ? 'Capturing…' : 'Screenshot'}</span>
+            <Camera size={15} /><span>{busyImg ? 'Saving…' : 'Capture'}</span>
           </button>
           <button type="button" className="tool-btn" disabled={busyImg} onClick={() => fileRef.current?.click()} title="Insert image anywhere in note (or Ctrl+V)">
             <ImagePlus size={15} /><span>Image</span>
           </button>
-          <div style={{ position: 'relative' }}>
-            <button type="button" className="tool-btn" onClick={() => setPaletteOpen((v) => !v)} title="Note color">
-              <Palette size={15} />
+          <div className="tool-pop-wrap">
+            <button type="button" className="tool-btn" onClick={() => setPaletteOpen((v) => !v)} title="Note color" aria-label="Note color">
+              <Palette size={15} /><span className="only-mobile">Color</span>
             </button>
             {paletteOpen && (
               <div className="keep-palette">
@@ -419,7 +419,7 @@ export function KeepBlockComposer({
           />
         </div>
 
-        <div className="row" style={{ gap: 8 }}>
+        <div className="keep-submit-row">
           {onCancel && <button type="button" className="btn sm ghost" onClick={onCancel}>Cancel</button>}
           <button type="button" className="btn primary sm" disabled={!canSave || saving} onClick={submit}>
             {editing ? 'Update note' : 'Save note'}
