@@ -1,22 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { decodeNoteContent, encodeNoteContent, parseTimestampSeconds, toggleCheckboxLine } from './noteFormat';
+import {
+  computeNumberedIndices,
+  createBlock,
+  decodeRichNote,
+  encodeRichNote,
+  parseTimestampSeconds,
+  toggleRichCheckbox,
+} from './noteFormat';
 
 describe('noteFormat', () => {
-  it('encodes and decodes note titles and structured bodies', () => {
-    const encoded = encodeNoteContent('Backprop Notes', '## Core Idea\n- [ ] Derive gradients\n1. Check chain rule');
-    expect(decodeNoteContent(encoded)).toEqual({
+  it('encodes and decodes rich v2 notes with title, color, headings, points, and images', () => {
+    const encoded = encodeRichNote({
       title: 'Backprop Notes',
-      body: '## Core Idea\n- [ ] Derive gradients\n1. Check chain rule',
+      color: 'sage',
+      pinned: true,
+      blocks: [
+        createBlock('h1', { text: 'Core Idea' }),
+        createBlock('h2', { text: 'Chain Rule' }),
+        createBlock('bullet', { text: 'Compute local gradients' }),
+        createBlock('numbered', { text: 'Forward pass' }),
+        createBlock('numbered', { text: 'Backward pass' }),
+        createBlock('image', { imgId: 'img_123', text: 'Slide 4', size: 'full' }),
+        createBlock('check', { text: 'Implement micrograd', checked: false }),
+      ],
     });
-    expect(decodeNoteContent('Plain note text')).toEqual({ title: '', body: 'Plain note text' });
+    const decoded = decodeRichNote(encoded);
+    expect(decoded.title).toBe('Backprop Notes');
+    expect(decoded.color).toBe('sage');
+    expect(decoded.pinned).toBe(true);
+    expect(decoded.blocks).toHaveLength(7);
+    expect(decoded.blocks[5].imgId).toBe('img_123');
+    expect(computeNumberedIndices(decoded.blocks)).toEqual([0, 0, 0, 1, 2, 0, 0]);
   });
 
-  it('toggles checkboxes by line index cleanly', () => {
-    const content = encodeNoteContent('Checklist', '## Tasks\n- [ ] First\n- [x] Second');
-    const checked = toggleCheckboxLine(content, 1);
-    expect(decodeNoteContent(checked).body).toBe('## Tasks\n- [x] First\n- [x] Second');
-    const unchecked = toggleCheckboxLine(checked, 2);
-    expect(decodeNoteContent(unchecked).body).toBe('## Tasks\n- [x] First\n- [ ] Second');
+  it('parses legacy markdown notes cleanly without showing # or - symbols', () => {
+    const legacy = 'title: Old Note\n---\n## Heading\n### Sub\n- Point A\n1. First\n1. Second\n- [ ] Todo';
+    const decoded = decodeRichNote(legacy);
+    expect(decoded.title).toBe('Old Note');
+    expect(decoded.blocks.map((b) => [b.type, b.text])).toEqual([
+      ['h1', 'Heading'],
+      ['h2', 'Sub'],
+      ['bullet', 'Point A'],
+      ['numbered', 'First'],
+      ['numbered', 'Second'],
+      ['check', 'Todo'],
+    ]);
+    expect(computeNumberedIndices(decoded.blocks)).toEqual([0, 0, 0, 1, 2, 0]);
+  });
+
+  it('toggles checkboxes by block index', () => {
+    const encoded = encodeRichNote({
+      title: 'Tasks',
+      color: 'default',
+      blocks: [
+        createBlock('h1', { text: 'Checklist' }),
+        createBlock('check', { text: 'First', checked: false }),
+        createBlock('check', { text: 'Second', checked: true }),
+      ],
+    });
+    const toggled = toggleRichCheckbox(encoded, 1);
+    expect(decodeRichNote(toggled).blocks[1].checked).toBe(true);
+    expect(decodeRichNote(toggled).blocks[2].checked).toBe(true);
   });
 
   it('parses mm:ss and h:mm:ss timestamps into seconds', () => {
