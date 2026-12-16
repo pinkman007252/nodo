@@ -1,4 +1,5 @@
 import { bucketRange, type DurationBucket } from '../utils/duration.js';
+import { BULK_CATALOG_TUPLES } from './bulkCatalogData.js';
 
 export type VideoType = 'talk' | 'lecture' | 'explainer' | 'interview' | 'demo' | 'documentary' | 'commentary' | 'podcast';
 export type Freshness = 'evergreen' | 'dated';
@@ -1117,7 +1118,26 @@ const SEEDS: SeedInput[] = [
   },
 ];
 
-export const LOCAL_VIDEOS: LocalVideo[] = SEEDS.map((s) => ({
+const BULK_SEEDS: SeedInput[] = BULK_CATALOG_TUPLES.map(([id, yt, title, channel, duration, slug, difficulty, type, tags]) => ({
+  id,
+  yt,
+  title,
+  channel,
+  duration,
+  publishedAt: '2022-01-01T12:00:00Z',
+  slug,
+  difficulty,
+  featured: false,
+  type,
+  freshness: 'evergreen',
+  hnRecommenders: 3,
+  hnSummary: 'Curated long-form talk from NerdStream archive',
+  tags,
+  description: `${title} — by ${channel}. Long-form ${type} on ${slug.replace(/-/g, ' ')}.`,
+  editorial: '',
+}));
+
+export const LOCAL_VIDEOS: LocalVideo[] = [...SEEDS, ...BULK_SEEDS].map((s) => ({
   id: s.id,
   youtube_video_id: s.yt,
   title: s.title,

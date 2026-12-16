@@ -99,7 +99,7 @@ router.get('/recommended', requireAuth, asyncHandler(async (req, res) => {
     me.from('user_interests').select('category_id').eq('user_id', uid),
     me.from('saved_videos').select('video_id, videos(category_id)').eq('user_id', uid),
     me.from('watch_history').select('video_id, completed, videos(category_id)').eq('user_id', uid),
-    publicClient().from('videos').select(VIDEO_SELECT).order('published_at', { ascending: false, nullsFirst: false }).limit(300),
+    publicClient().from('videos').select(VIDEO_SELECT).order('published_at', { ascending: false, nullsFirst: false }).limit(600),
   ]);
   for (const r of [profile, interests, saved, history, catalog]) if (r.error) dbError(r.error);
 
