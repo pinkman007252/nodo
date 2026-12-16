@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from '../components/ui';
 
+const GOOGLE_ENABLED = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true';
 type Mode = 'login' | 'register' | 'forgot' | 'reset';
 const TITLES: Record<Mode, string> = { login: 'Welcome back', register: 'Create your NerdStream account', forgot: 'Reset your password', reset: 'Choose a new password' };
 
@@ -38,7 +39,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         {err && <div className="alert err" role="alert">{err}</div>}
         {info && <div className="alert info" role="status">{info}</div>}
         <button className="btn primary" disabled={busy || !auth.configured}>{busy ? 'Please wait…' : { login: 'Log in', register: 'Create account', forgot: 'Send reset link', reset: 'Update password' }[mode]}</button>
-        {(mode === 'login' || mode === 'register') && (
+        {GOOGLE_ENABLED && (mode === 'login' || mode === 'register') && (
           <button type="button" className="btn" disabled={!auth.configured} onClick={() => auth.signInWithGoogle().catch((e) => setErr(e.message))}>Continue with Google</button>
         )}
         <div className="faint">
