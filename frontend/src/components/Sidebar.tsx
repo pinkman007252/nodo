@@ -1,7 +1,7 @@
 import { NavLink, Link } from 'react-router-dom';
 import {
   BookOpen, Clock, Compass, Eye, Flame, History, Home as HomeIcon,
-  Keyboard, Layers, NotebookPen, Shield, Sparkles, Timer,
+  Keyboard, Layers, NotebookPen, Shield, Sparkles, Timer, Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
@@ -28,6 +28,7 @@ export default function Sidebar() {
           <Link to="/search?sort=recommended"><Flame size={18} /><span>Most recommended</span></Link>
           <Link to="/search?freshness=evergreen"><Sparkles size={18} /><span>Evergreen</span></Link>
           <NavLink to="/notes"><NotebookPen size={18} /><span>Notes</span></NavLink>
+          <NavLink to="/study"><Users size={18} /><span>Join Study</span></NavLink>
           <NavLink to="/explore"><Compass size={18} /><span>Categories</span></NavLink>
           <NavLink to="/paths"><Layers size={18} /><span>Learning paths</span></NavLink>
           <hr className="side-sep" />

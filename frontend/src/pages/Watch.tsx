@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, ExternalLink, Flame, ListPlus, Play, Star } from 'lucide-react';
+import { Check, Clock, ExternalLink, Flame, ListPlus, Play, Star, Users } from 'lucide-react';
 import { get, send, ApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
@@ -16,7 +16,7 @@ export default function Watch() {
   const { id = '' } = useParams();
   const [sp] = useSearchParams();
   const pathId = sp.get('path');
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const { isLocalSaved, toggleLocalSave, isLocalCompleted, recordLocalWatch, thumbFor } = usePreferences();
   const nav = useNavigate(); const qc = useQueryClient();
   const handle = useRef<PlayerHandle | null>(null);
@@ -24,6 +24,7 @@ export default function Watch() {
   const [plOpen, setPlOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [seekStart, setSeekStart] = useState<number | null>(null);
+  const [startingStudy, setStartingStudy] = useState(false);
 
   useEffect(() => {
     setPlaying(false);
@@ -142,6 +143,34 @@ export default function Watch() {
                   <ListPlus size={16} /> Playlist
                 </button>
               )}
+              <button
+                className="btn pill"
+                disabled={startingStudy}
+                onClick={async () => {
+                  setStartingStudy(true);
+                  try {
+                    const hostName = profile?.display_name || localStorage.getItem('nerdstream.studyName') || 'Host';
+                    const room = await send<{ code: string }>('POST', '/study/rooms', {
+                      hostName,
+                      isPublic: false,
+                      video: {
+                        id: v.id,
+                        youtube_video_id: v.youtube_video_id,
+                        title: v.title,
+                        channel_name: v.channel_name,
+                        thumbnail_url: v.thumbnail_url,
+                        duration_seconds: v.duration_seconds,
+                        queuedBy: hostName,
+                      },
+                    });
+                    nav(`/study/${room.data.code}?invite=1`);
+                  } catch {
+                    setStartingStudy(false);
+                  }
+                }}
+              >
+                <Users size={16} /> {startingStudy ? 'Starting…' : 'Study together'}
+              </button>
               <a className="btn pill" href={`https://www.youtube.com/watch?v=${v.youtube_video_id}`} target="_blank" rel="noopener noreferrer">
                 YouTube <ExternalLink size={14} />
               </a>

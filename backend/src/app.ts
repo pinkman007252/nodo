@@ -8,6 +8,7 @@ import videos from './routes/videos.js';
 import library from './routes/library.js';
 import me from './routes/me.js';
 import admin from './routes/admin.js';
+import study from './routes/study.js';
 import { categories, paths } from './routes/catalog.js';
 
 export function createApp() {
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/categories', categories);
   app.use('/api/learning-paths', paths);
   app.use('/api/admin', admin);
+  app.use('/api/study', study);
   app.use('/api', library);
   app.use('/api', me);
 

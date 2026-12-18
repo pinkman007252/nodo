@@ -15,26 +15,39 @@ function loadApi(): Promise<void> {
   }));
 }
 
-export interface PlayerHandle { getTime(): number; seekTo(seconds: number): void }
+export interface PlayerHandle {
+  getTime(): number;
+  getDuration(): number;
+  getState(): number;
+  seekTo(seconds: number): void;
+  play(): void;
+  pause(): void;
+}
 interface Props {
   youtubeId: string; startSeconds?: number; autoplay?: boolean;
   onProgress?: (seconds: number) => void; onEnded?: (seconds: number) => void;
+  onPlay?: (seconds: number) => void; onPause?: (seconds: number) => void;
+  onReady?: () => void;
   onError?: (msg: string) => void; handleRef?: React.MutableRefObject<PlayerHandle | null>;
 }
 
 /** Official YouTube IFrame Player. Native controls, branding and ads are left untouched. */
-export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = false, onProgress, onEnded, onError, handleRef }: Props) {
+export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = false, onProgress, onEnded, onPlay, onPause, onReady, onError, handleRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onProgress, onEnded, onError });
-  cb.current = { onProgress, onEnded, onError };
+  const cb = useRef({ onProgress, onEnded, onPlay, onPause, onReady, onError });
+  cb.current = { onProgress, onEnded, onPlay, onPause, onReady, onError };
 
   useEffect(() => {
     let player: any; let timer: number | undefined; let dead = false;
     const time = () => Math.floor(player?.getCurrentTime?.() ?? 0);
+    const duration = () => Math.floor(player?.getDuration?.() ?? 0);
+    const state = () => Number(player?.getPlayerState?.() ?? -1);
     const seekTo = (seconds: number) => {
       try { player?.seekTo?.(Math.max(0, Math.floor(seconds)), true); } catch { /* ignore */ }
     };
-    if (handleRef) handleRef.current = { getTime: time, seekTo };
+    const play = () => { try { player?.playVideo?.(); } catch { /* ignore */ } };
+    const pause = () => { try { player?.pauseVideo?.(); } catch { /* ignore */ } };
+    if (handleRef) handleRef.current = { getTime: time, getDuration: duration, getState: state, seekTo, play, pause };
 
     loadApi().then(() => {
       if (dead || !host.current) return;
@@ -43,11 +56,18 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
         videoId: youtubeId,
         playerVars: { autoplay: autoplay ? 1 : 0, start: Math.floor(startSeconds), playsinline: 1, rel: 0, origin: window.location.origin },
         events: {
+          onReady: () => { cb.current.onReady?.(); },
           onStateChange: (e: any) => {
             const S = window.YT.PlayerState;
             window.clearInterval(timer);
-            if (e.data === S.PLAYING) timer = window.setInterval(() => cb.current.onProgress?.(time()), 20000);
-            if (e.data === S.PAUSED) cb.current.onProgress?.(time());
+            if (e.data === S.PLAYING) {
+              cb.current.onPlay?.(time());
+              timer = window.setInterval(() => cb.current.onProgress?.(time()), 20000);
+            }
+            if (e.data === S.PAUSED) {
+              cb.current.onPause?.(time());
+              cb.current.onProgress?.(time());
+            }
             if (e.data === S.ENDED) cb.current.onEnded?.(time());
           },
           onError: (e: any) => {
