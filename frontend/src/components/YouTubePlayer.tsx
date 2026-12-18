@@ -36,9 +36,11 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
   const host = useRef<HTMLDivElement>(null);
   const cb = useRef({ onProgress, onEnded, onPlay, onPause, onReady, onError });
   cb.current = { onProgress, onEnded, onPlay, onPause, onReady, onError };
+  const initRef = useRef({ startSeconds, autoplay });
+  initRef.current = { startSeconds, autoplay };
 
   useEffect(() => {
-    let player: any; let timer: number | undefined; let dead = false;
+    let player: any; let timer: number | undefined; let dead = false; let wasPlaying = false;
     const time = () => Math.floor(player?.getCurrentTime?.() ?? 0);
     const duration = () => Math.floor(player?.getDuration?.() ?? 0);
     const state = () => Number(player?.getPlayerState?.() ?? -1);
@@ -52,23 +54,31 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
     loadApi().then(() => {
       if (dead || !host.current) return;
       const el = document.createElement('div'); host.current.replaceChildren(el);
+      const { startSeconds: initStart, autoplay: initAutoplay } = initRef.current;
       player = new window.YT.Player(el, {
         videoId: youtubeId,
-        playerVars: { autoplay: autoplay ? 1 : 0, start: Math.floor(startSeconds), playsinline: 1, rel: 0, origin: window.location.origin },
+        playerVars: { autoplay: initAutoplay ? 1 : 0, start: Math.floor(initStart), playsinline: 1, rel: 0, origin: window.location.origin },
         events: {
           onReady: () => { cb.current.onReady?.(); },
           onStateChange: (e: any) => {
             const S = window.YT.PlayerState;
             window.clearInterval(timer);
             if (e.data === S.PLAYING) {
+              wasPlaying = true;
               cb.current.onPlay?.(time());
               timer = window.setInterval(() => cb.current.onProgress?.(time()), 20000);
             }
             if (e.data === S.PAUSED) {
-              cb.current.onPause?.(time());
+              if (wasPlaying) {
+                wasPlaying = false;
+                cb.current.onPause?.(time());
+              }
               cb.current.onProgress?.(time());
             }
-            if (e.data === S.ENDED) cb.current.onEnded?.(time());
+            if (e.data === S.ENDED) {
+              wasPlaying = false;
+              cb.current.onEnded?.(time());
+            }
           },
           onError: (e: any) => {
             const msg: Record<number, string> = {
@@ -82,7 +92,7 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
     }).catch((e) => cb.current.onError?.(e.message));
 
     return () => { dead = true; window.clearInterval(timer); try { cb.current.onProgress?.(time()); player?.destroy?.(); } catch { /* ignore */ } };
-  }, [youtubeId, autoplay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [youtubeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="player"><div ref={host} /></div>;
 }

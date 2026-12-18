@@ -62,6 +62,10 @@ export default function StudyRoomPage() {
 
   const playerRef = useRef<PlayerHandle | null>(null);
   const suppressEventsUntil = useRef(0);
+  const localLockUntilRef = useRef(0);
+  const pendingPatchesRef = useRef(0);
+  const highestVersionRef = useRef(0);
+  const clockOffsetRef = useRef(0);
   const roomRef = useRef<StudyRoom | null>(null);
   roomRef.current = room;
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
@@ -86,26 +90,42 @@ export default function StudyRoomPage() {
 
   const expectedServerTime = useCallback((r: StudyRoom) => {
     if (!r.playing) return r.positionSeconds;
-    const elapsed = Math.max(0, (Date.now() - r.playbackUpdatedAt) / 1000);
+    const serverNow = Date.now() + clockOffsetRef.current;
+    const elapsed = Math.max(0, (serverNow - r.playbackUpdatedAt) / 1000);
     return r.positionSeconds + elapsed;
+  }, []);
+
+  const acceptServerRoom = useCallback((incoming: StudyRoom) => {
+    if (incoming.serverTime) {
+      clockOffsetRef.current = incoming.serverTime - Date.now();
+    }
+    const ver = incoming.version ?? 0;
+    if (ver > 0 && ver < highestVersionRef.current) return false;
+    if (ver > highestVersionRef.current) highestVersionRef.current = ver;
+    setRoom(incoming);
+    return true;
   }, []);
 
   const syncPlayerToRoom = useCallback((r: StudyRoom, force = false) => {
     const p = playerRef.current;
     if (!p || !r.currentVideo) return;
+    if (!force && (pendingPatchesRef.current > 0 || Date.now() < localLockUntilRef.current)) return;
+
     const target = expectedServerTime(r);
     const current = p.getTime();
-    const state = p.getState(); // 1 = playing, 2 = paused
+    const state = p.getState(); // 1 = playing, 2 = paused, 3 = buffering
+    if (!force && state === 3) return; // never fight an active YouTube buffer transition
+
     const drift = Math.abs(current - target);
     const mismatchPlay = (r.playing && state !== 1) || (!r.playing && state === 1);
 
-    if (!force && drift <= 3 && !mismatchPlay) {
+    if (!force && drift <= 3.5 && !mismatchPlay) {
       setInSync(true);
       return;
     }
 
-    suppressEventsUntil.current = Date.now() + 1400;
-    if (force || drift > 3) {
+    suppressEventsUntil.current = Date.now() + 2800;
+    if (force || drift > 3.5) {
       p.seekTo(target);
       setLocalTime(Math.floor(target));
     }
@@ -134,7 +154,7 @@ export default function StudyRoomPage() {
           name: myName,
         });
         if (!alive) return;
-        setRoom(res.data);
+        acceptServerRoom(res.data);
         setLoadErr('');
       } catch (err) {
         if (!alive) return;
@@ -144,15 +164,18 @@ export default function StudyRoomPage() {
     joinAndFetch();
 
     const poll = window.setInterval(async () => {
+      if (pendingPatchesRef.current > 0 || Date.now() < localLockUntilRef.current) return;
       try {
         const res = await get<StudyRoom>(`/study/rooms/${cleanCode}`, {
           participantId,
           participantName: myName,
         });
         if (!alive) return;
+        if (pendingPatchesRef.current > 0 || Date.now() < localLockUntilRef.current) return;
         const latest = res.data;
-        setRoom((prev) => (prev && prev.updatedAt > latest.updatedAt ? prev : latest));
-        syncPlayerToRoom(latest);
+        if (acceptServerRoom(latest)) {
+          syncPlayerToRoom(latest);
+        }
       } catch { /* ignore transient poll failure */ }
     }, 3000);
 
@@ -160,7 +183,7 @@ export default function StudyRoomPage() {
       alive = false;
       window.clearInterval(poll);
     };
-  }, [cleanCode, participantId, myName, syncPlayerToRoom]);
+  }, [cleanCode, participantId, myName, acceptServerRoom, syncPlayerToRoom]);
 
   // Supabase Realtime low-latency broadcast channel
   useEffect(() => {
@@ -170,8 +193,10 @@ export default function StudyRoomPage() {
     });
     ch.on('broadcast', { event: 'room_update' }, ({ payload }: { payload: { room?: StudyRoom } }) => {
       if (!payload?.room) return;
-      setRoom(payload.room);
-      syncPlayerToRoom(payload.room, true);
+      if (pendingPatchesRef.current > 0 || Date.now() < localLockUntilRef.current) return;
+      if (acceptServerRoom(payload.room)) {
+        syncPlayerToRoom(payload.room);
+      }
     });
     ch.on('broadcast', { event: 'heart' }, ({ payload }: { payload: { senderName?: string } }) => {
       spawnHeart(payload?.senderName || 'Someone');
@@ -182,7 +207,7 @@ export default function StudyRoomPage() {
       channelRef.current = null;
       supabase?.removeChannel(ch);
     };
-  }, [cleanCode, spawnHeart, syncPlayerToRoom]);
+  }, [cleanCode, spawnHeart, acceptServerRoom, syncPlayerToRoom]);
 
   // Tick local playback clock & drift status
   useEffect(() => {
@@ -206,19 +231,23 @@ export default function StudyRoomPage() {
   }, [room?.messages.length, tab]);
 
   const patchRoom = useCallback(async (patch: Partial<StudyRoom>) => {
+    pendingPatchesRef.current += 1;
+    localLockUntilRef.current = Date.now() + 3500;
     try {
       const res = await send<StudyRoom>('PATCH', `/study/rooms/${cleanCode}`, {
         ...patch,
         participantId,
         participantName: myName,
       });
-      setRoom(res.data);
+      acceptServerRoom(res.data);
       broadcast('room_update', { room: res.data });
       return res.data;
     } catch {
       return null;
+    } finally {
+      pendingPatchesRef.current = Math.max(0, pendingPatchesRef.current - 1);
     }
-  }, [cleanCode, participantId, myName, broadcast]);
+  }, [cleanCode, participantId, myName, acceptServerRoom, broadcast]);
 
   // Search catalog for Search tab (shows top recommendations when query is blank)
   const searchResults = useQuery({
@@ -239,12 +268,17 @@ export default function StudyRoomPage() {
       duration_seconds: v.duration_seconds,
       queuedBy: myName,
     };
+    const startingFirst = playNow || !roomRef.current?.currentVideo;
+    if (startingFirst) {
+      suppressEventsUntil.current = Date.now() + 2800;
+      localLockUntilRef.current = Date.now() + 3500;
+    }
     const res = await send<StudyRoom>('POST', `/study/rooms/${cleanCode}/queue`, {
       video: payload,
       queuedBy: myName,
       playNow,
     });
-    setRoom(res.data);
+    acceptServerRoom(res.data);
     broadcast('room_update', { room: res.data });
     if (playNow || res.data.queue.length === 0) setTab('queue');
   }
@@ -255,12 +289,17 @@ export default function StudyRoomPage() {
     setLinkErr('');
     setAddingLink(true);
     try {
+      const startingFirst = !roomRef.current?.currentVideo;
+      if (startingFirst) {
+        suppressEventsUntil.current = Date.now() + 2800;
+        localLockUntilRef.current = Date.now() + 3500;
+      }
       const res = await send<StudyRoom>('POST', `/study/rooms/${cleanCode}/queue`, {
         url: linkUrl.trim(),
         queuedBy: myName,
-        playNow: !room?.currentVideo,
+        playNow: startingFirst,
       });
-      setRoom(res.data);
+      acceptServerRoom(res.data);
       broadcast('room_update', { room: res.data });
       setLinkUrl('');
       setLinkOpen(false);
@@ -274,7 +313,8 @@ export default function StudyRoomPage() {
   async function playNext(fromEnd = false) {
     if (!room) return;
     if (fromEnd && room.loop && room.currentVideo) {
-      suppressEventsUntil.current = Date.now() + 1200;
+      suppressEventsUntil.current = Date.now() + 2800;
+      localLockUntilRef.current = Date.now() + 3500;
       playerRef.current?.seekTo(0);
       playerRef.current?.play();
       await patchRoom({ positionSeconds: 0, playing: true });
@@ -284,6 +324,7 @@ export default function StudyRoomPage() {
       if (fromEnd) await patchRoom({ playing: false, positionSeconds: 0 });
       return;
     }
+    suppressEventsUntil.current = Date.now() + 2800;
     const [next, ...rest] = room.queue;
     const updated = await patchRoom({
       currentVideo: next,
@@ -326,7 +367,14 @@ export default function StudyRoomPage() {
     if (!room?.currentVideo) return;
     const nextPlaying = !room.playing;
     const currentPos = playerRef.current?.getTime() ?? localTime;
-    suppressEventsUntil.current = Date.now() + 1200;
+    suppressEventsUntil.current = Date.now() + 2800;
+    localLockUntilRef.current = Date.now() + 3500;
+    setRoom((prev) => prev ? {
+      ...prev,
+      playing: nextPlaying,
+      positionSeconds: currentPos,
+      playbackUpdatedAt: Date.now() + clockOffsetRef.current,
+    } : prev);
     if (nextPlaying) playerRef.current?.play();
     else playerRef.current?.pause();
     await patchRoom({ playing: nextPlaying, positionSeconds: currentPos });
@@ -334,7 +382,8 @@ export default function StudyRoomPage() {
 
   async function handleRestartOrPrev() {
     if (!room?.currentVideo) return;
-    suppressEventsUntil.current = Date.now() + 1200;
+    suppressEventsUntil.current = Date.now() + 2800;
+    localLockUntilRef.current = Date.now() + 3500;
     playerRef.current?.seekTo(0);
     setLocalTime(0);
     await patchRoom({ positionSeconds: 0 });
@@ -350,7 +399,7 @@ export default function StudyRoomPage() {
         text: 'sent love ❤️',
         kind: 'heart',
       });
-      setRoom(res.data);
+      acceptServerRoom(res.data);
       broadcast('room_update', { room: res.data });
     } catch { /* ignore */ }
   }
@@ -368,7 +417,7 @@ export default function StudyRoomPage() {
         text,
         kind: 'chat',
       });
-      setRoom(res.data);
+      acceptServerRoom(res.data);
       broadcast('room_update', { room: res.data });
     } finally {
       setSendingChat(false);
@@ -485,10 +534,26 @@ export default function StudyRoomPage() {
                 onReady={() => syncPlayerToRoom(room, true)}
                 onPlay={(sec) => {
                   if (Date.now() < suppressEventsUntil.current) return;
+                  if (roomRef.current?.playing) return;
+                  localLockUntilRef.current = Date.now() + 3500;
+                  setRoom((prev) => prev ? {
+                    ...prev,
+                    playing: true,
+                    positionSeconds: sec,
+                    playbackUpdatedAt: Date.now() + clockOffsetRef.current,
+                  } : prev);
                   patchRoom({ playing: true, positionSeconds: sec });
                 }}
                 onPause={(sec) => {
                   if (Date.now() < suppressEventsUntil.current) return;
+                  if (!roomRef.current?.playing) return;
+                  localLockUntilRef.current = Date.now() + 3500;
+                  setRoom((prev) => prev ? {
+                    ...prev,
+                    playing: false,
+                    positionSeconds: sec,
+                    playbackUpdatedAt: Date.now() + clockOffsetRef.current,
+                  } : prev);
                   patchRoom({ playing: false, positionSeconds: sec });
                 }}
                 onEnded={() => playNext(true)}
@@ -564,17 +629,29 @@ export default function StudyRoomPage() {
                   onMouseUp={(e) => {
                     const sec = Number((e.target as HTMLInputElement).value);
                     setScrubber(null);
-                    suppressEventsUntil.current = Date.now() + 1200;
+                    suppressEventsUntil.current = Date.now() + 2800;
+                    localLockUntilRef.current = Date.now() + 3500;
                     playerRef.current?.seekTo(sec);
                     setLocalTime(sec);
+                    setRoom((prev) => prev ? {
+                      ...prev,
+                      positionSeconds: sec,
+                      playbackUpdatedAt: Date.now() + clockOffsetRef.current,
+                    } : prev);
                     patchRoom({ positionSeconds: sec });
                   }}
                   onTouchEnd={(e) => {
                     const sec = Number((e.target as HTMLInputElement).value);
                     setScrubber(null);
-                    suppressEventsUntil.current = Date.now() + 1200;
+                    suppressEventsUntil.current = Date.now() + 2800;
+                    localLockUntilRef.current = Date.now() + 3500;
                     playerRef.current?.seekTo(sec);
                     setLocalTime(sec);
+                    setRoom((prev) => prev ? {
+                      ...prev,
+                      positionSeconds: sec,
+                      playbackUpdatedAt: Date.now() + clockOffsetRef.current,
+                    } : prev);
                     patchRoom({ positionSeconds: sec });
                   }}
                 />

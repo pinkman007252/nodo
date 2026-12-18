@@ -35,6 +35,8 @@ export interface StudyRoom {
   positionSeconds: number;
   playbackUpdatedAt: number;
   loop: boolean;
+  version?: number;
+  serverTime?: number;
   participants: StudyParticipant[];
   messages: StudyMessage[];
   createdAt: string;

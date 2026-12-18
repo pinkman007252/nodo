@@ -41,11 +41,14 @@ export interface StudyRoom {
   positionSeconds: number;
   playbackUpdatedAt: number;
   loop: boolean;
+  version: number;
   participants: StudyParticipant[];
   messages: StudyMessage[];
   createdAt: string;
   updatedAt: number;
 }
+
+const serializeRoom = (room: StudyRoom) => ({ ...room, serverTime: Date.now() });
 
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
@@ -226,6 +229,7 @@ router.post('/rooms', asyncHandler(async (req, res) => {
     positionSeconds: 0,
     playbackUpdatedAt: now,
     loop: false,
+    version: 1,
     participants: b.participantId
       ? [{ id: b.participantId, name: hostName, joinedAt: now, lastSeenAt: now }]
       : [],
@@ -235,7 +239,7 @@ router.post('/rooms', asyncHandler(async (req, res) => {
   };
   rooms.set(code, room);
   res.status(201);
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 router.get('/rooms/:code', asyncHandler(async (req, res) => {
@@ -243,7 +247,7 @@ router.get('/rooms/:code', asyncHandler(async (req, res) => {
   const pid = typeof req.query.participantId === 'string' ? req.query.participantId : undefined;
   const pname = typeof req.query.participantName === 'string' ? req.query.participantName : undefined;
   if (pid) touchParticipant(room, pid, pname);
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 router.post('/rooms/:code/join', asyncHandler(async (req, res) => {
@@ -253,6 +257,7 @@ router.post('/rooms/:code/join', asyncHandler(async (req, res) => {
   touchParticipant(room, b.participantId, b.name);
   room.updatedAt = Date.now();
   if (!already) {
+    room.version += 1;
     room.messages.push({
       id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       senderId: 'system',
@@ -263,7 +268,7 @@ router.post('/rooms/:code/join', asyncHandler(async (req, res) => {
     });
     if (room.messages.length > 100) room.messages = room.messages.slice(-100);
   }
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 router.patch('/rooms/:code', asyncHandler(async (req, res) => {
@@ -284,8 +289,9 @@ router.patch('/rooms/:code', asyncHandler(async (req, res) => {
     room.positionSeconds = Math.max(0, b.positionSeconds);
     room.playbackUpdatedAt = now;
   }
+  room.version += 1;
   room.updatedAt = now;
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 router.post('/rooms/:code/queue', asyncHandler(async (req, res) => {
@@ -309,8 +315,9 @@ router.post('/rooms/:code/queue', asyncHandler(async (req, res) => {
   } else {
     room.queue.push(video);
   }
+  room.version += 1;
   room.updatedAt = now;
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 router.post('/rooms/:code/messages', asyncHandler(async (req, res) => {
@@ -360,9 +367,10 @@ router.post('/rooms/:code/messages', asyncHandler(async (req, res) => {
   }
 
   if (room.messages.length > 100) room.messages = room.messages.slice(-100);
+  room.version += 1;
   room.updatedAt = now;
   res.status(201);
-  ok(res, room);
+  ok(res, serializeRoom(room));
 }));
 
 export default router;
