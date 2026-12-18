@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { adminClient, publicClient, userClient } from '../config/supabase.js';
-import { useLocalCatalog } from '../config/env.js';
+import { env, useLocalCatalog } from '../config/env.js';
 import { getLocalVideoById, LOCAL_VIDEOS, localSuggest, queryLocalVideos } from '../services/localCatalog.js';
 import { asyncHandler, dbError, ApiError, ok } from '../utils/errors.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { bucketRange } from '../utils/duration.js';
-import { idParam, videoListQuery, pagination } from '../validators/index.js';
+import { videoIdParam, videoListQuery, pagination } from '../validators/index.js';
+import { resolvePublicYouTubeVideo, searchPublicYouTube } from '../services/youtube.js';
 import { explain, rankVideos, type Candidate, type UserSignals } from '../services/recommend.js';
 
 export const VIDEO_SELECT = '*, category:categories!videos_category_id_fkey(id,name,slug)';
@@ -54,13 +55,30 @@ async function queryCatalog(query: z.infer<typeof videoListQuery>) {
   return { rows: data ?? [], total: count ?? 0 };
 }
 
-const respondList = (query: z.infer<typeof videoListQuery>) => async (_req: any, res: any) => {
-  const { rows, total } = await queryCatalog(query);
+const respondList = (query: z.infer<typeof videoListQuery>, includeYouTubeFallback = false) => async (_req: any, res: any) => {
+  let { rows, total } = await queryCatalog(query);
+  if (
+    includeYouTubeFallback &&
+    env.NODE_ENV !== 'test' &&
+    query.q &&
+    query.q.trim().length >= 2 &&
+    query.page === 1 &&
+    !query.category &&
+    !query.freshness &&
+    !query.tag &&
+    rows.length < query.pageSize
+  ) {
+    const extra = await searchPublicYouTube(query.q, query.pageSize - rows.length);
+    const seen = new Set(rows.map((r: any) => r.youtube_video_id));
+    const filtered = extra.filter((v) => !seen.has(v.youtube_video_id));
+    rows = [...rows, ...filtered];
+    total = Math.max(total, rows.length);
+  }
   ok(res, rows, { page: query.page, pageSize: query.pageSize, total, totalPages: Math.max(1, Math.ceil(total / query.pageSize)) });
 };
 
-router.get('/', asyncHandler(async (req, res) => respondList(videoListQuery.parse(req.query))(req, res)));
-router.get('/search', asyncHandler(async (req, res) => respondList(videoListQuery.parse(req.query))(req, res)));
+router.get('/', asyncHandler(async (req, res) => respondList(videoListQuery.parse(req.query), false)(req, res)));
+router.get('/search', asyncHandler(async (req, res) => respondList(videoListQuery.parse(req.query), true)(req, res)));
 
 router.get('/suggest', asyncHandler(async (req, res) => {
   const q = clean(z.string().trim().min(1).max(60).parse(req.query.q ?? ''));
@@ -99,7 +117,7 @@ router.get('/recommended', requireAuth, asyncHandler(async (req, res) => {
     me.from('user_interests').select('category_id').eq('user_id', uid),
     me.from('saved_videos').select('video_id, videos(category_id)').eq('user_id', uid),
     me.from('watch_history').select('video_id, completed, videos(category_id)').eq('user_id', uid),
-    publicClient().from('videos').select(VIDEO_SELECT).order('published_at', { ascending: false, nullsFirst: false }).limit(600),
+    publicClient().from('videos').select(VIDEO_SELECT).order('published_at', { ascending: false, nullsFirst: false }).limit(1000),
   ]);
   for (const r of [profile, interests, saved, history, catalog]) if (r.error) dbError(r.error);
 
@@ -140,7 +158,27 @@ router.get('/recommended', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
-  const { id } = idParam.parse(req.params);
+  const { id } = videoIdParam.parse(req.params);
+  if (id.startsWith('yt-')) {
+    const ytId = id.slice(3);
+    if (!useLocalCatalog) {
+      const { data: existing } = await publicClient().from('videos').select(VIDEO_SELECT).eq('youtube_video_id', ytId).maybeSingle();
+      if (existing) {
+        const { data: related } = await publicClient().from('videos').select(VIDEO_SELECT)
+          .eq('category_id', existing.category_id ?? '00000000-0000-0000-0000-000000000000').neq('id', existing.id).limit(6);
+        return ok(res, { ...existing, related: related ?? [] });
+      }
+      const pub = await resolvePublicYouTubeVideo(ytId);
+      if (!pub) throw new ApiError(404, 'video_not_found', 'Video not found.');
+      const { data: related } = await publicClient().from('videos').select(VIDEO_SELECT).order('featured', { ascending: false }).limit(6);
+      return ok(res, { ...pub, related: related ?? [] });
+    }
+    const localMatch = LOCAL_VIDEOS.find((v) => v.youtube_video_id === ytId);
+    if (localMatch) return ok(res, getLocalVideoById(localMatch.id));
+    const pub = await resolvePublicYouTubeVideo(ytId);
+    if (!pub) throw new ApiError(404, 'video_not_found', 'Video not found.');
+    return ok(res, { ...pub, related: LOCAL_VIDEOS.slice(0, 6) });
+  }
   if (useLocalCatalog) {
     const local = getLocalVideoById(id);
     if (!local) throw new ApiError(404, 'video_not_found', 'This video is not available in the NerdStream catalogue.');

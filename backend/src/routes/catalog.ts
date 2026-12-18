@@ -11,20 +11,19 @@ export const categories = Router();
 categories.get('/', asyncHandler(async (_req, res) => {
   if (useLocalCatalog) return ok(res, localCategoriesWithCounts());
   const db = publicClient();
-  const [cats, vids] = await Promise.all([
-    db.from('categories').select('*').order('name'),
-    db.from('videos').select('category_id').limit(5000), // RLS: approved only
-  ]);
-  if (cats.error) dbError(cats.error);
-  const counts = new Map<string, number>();
-  vids.data?.forEach((v) => v.category_id && counts.set(v.category_id, (counts.get(v.category_id) ?? 0) + 1));
-  ok(res, (cats.data ?? []).map((c) => ({ ...c, video_count: counts.get(c.id) ?? 0 })));
+  const { data: cats, error: catErr } = await db.from('categories').select('*').order('name');
+  if (catErr) dbError(catErr);
+  const counted = await Promise.all((cats ?? []).map(async (c) => {
+    const { count } = await db.from('videos').select('id', { count: 'exact', head: true }).eq('category_id', c.id);
+    return { ...c, video_count: count ?? 0 };
+  }));
+  ok(res, counted);
 }));
 categories.get('/:id/videos', asyncHandler(async (req, res) => {
   const { id } = idParam.parse(req.params);
   if (useLocalCatalog) return ok(res, LOCAL_VIDEOS.filter((v) => v.category_id === id));
   const { data, error } = await publicClient().from('videos').select(VIDEO_SELECT).eq('category_id', id)
-    .order('published_at', { ascending: false, nullsFirst: false }).limit(48);
+    .order('published_at', { ascending: false, nullsFirst: false }).limit(120);
   if (error) dbError(error);
   ok(res, data);
 }));

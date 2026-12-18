@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const uuid = z.string().uuid();
 export const idParam = z.object({ id: uuid });
+export const videoIdParam = z.object({ id: z.union([uuid, z.string().regex(/^yt-[A-Za-z0-9_-]{11}$/)]) });
 export const difficulty = z.enum(['beginner', 'intermediate', 'advanced']);
 export const language = z.enum(['en', 'ta', 'hi']);
 

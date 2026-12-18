@@ -127,3 +127,136 @@ export function extractVideoId(input: string): string | null {
   } catch { /* not a URL */ }
   return null;
 }
+
+export interface PublicSearchVideo {
+  id: string;
+  youtube_video_id: string;
+  title: string;
+  description: string;
+  channel_id: string;
+  channel_name: string;
+  thumbnail_url: string;
+  duration_seconds: number;
+  language: string;
+  difficulty: 'beginner' | 'intermediate' | 'advanced';
+  published_at: string;
+  category_id: string | null;
+  review_status: 'approved';
+  editorial_description: string | null;
+  featured: boolean;
+  category: null;
+}
+
+function parseClockDur(str?: string): number {
+  if (!str || /live|upcoming|short/i.test(str)) return 0;
+  const parts = str.trim().split(':').map(Number);
+  if (parts.some((n) => !Number.isFinite(n))) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+/** Public YouTube search fallback for queries beyond the seeded catalog (cached, fast timeout). */
+export async function searchPublicYouTube(query: string, limit = 12): Promise<PublicSearchVideo[]> {
+  const cleanQ = query.trim();
+  if (cleanQ.length < 2) return [];
+  return cached(`pubsearch:${cleanQ.toLowerCase()}:${limit}`, async () => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3200);
+    try {
+      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQ)}`;
+      const res = await fetch(url, {
+        signal: ac.signal,
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'accept-language': 'en-US,en;q=0.9',
+        },
+      });
+      if (!res.ok) return [];
+      const html = await res.text();
+      const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+      if (!match) return [];
+      const data = JSON.parse(match[1]);
+      const items: PublicSearchVideo[] = [];
+      const seen = new Set<string>();
+      const walk = (node: any) => {
+        if (!node || typeof node !== 'object' || items.length >= limit) return;
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        const v = node.videoRenderer;
+        if (v?.videoId && YT_ID.test(v.videoId) && !seen.has(v.videoId)) {
+          const title = (v.title?.runs?.map((r: any) => r.text).join('') || v.title?.simpleText || '').trim();
+          const dur = parseClockDur(v.lengthText?.simpleText);
+          const channel = (v.ownerText?.runs?.[0]?.text || v.longBylineText?.runs?.[0]?.text || 'YouTube').trim();
+          if (title && dur >= 120 && dur <= 43200) {
+            seen.add(v.videoId);
+            items.push({
+              id: `yt-${v.videoId}`,
+              youtube_video_id: v.videoId,
+              title: title.slice(0, 190),
+              description: `${title} — by ${channel} on YouTube.`,
+              channel_id: `yt:${channel.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'youtube'}`,
+              channel_name: channel.slice(0, 100),
+              thumbnail_url: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+              duration_seconds: dur,
+              language: 'en',
+              difficulty: dur >= 3600 ? 'advanced' : 'intermediate',
+              published_at: new Date().toISOString(),
+              category_id: null,
+              review_status: 'approved',
+              editorial_description: null,
+              featured: false,
+              category: null,
+            });
+          }
+        }
+        for (const val of Object.values(node)) {
+          if (val && typeof val === 'object') walk(val);
+        }
+      };
+      walk(data);
+      return items;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+export async function resolvePublicYouTubeVideo(ytId: string): Promise<PublicSearchVideo | null> {
+  if (!YT_ID.test(ytId)) return null;
+  return cached(`pubvid:${ytId}`, async () => {
+    let title = `YouTube Video (${ytId})`;
+    let channel = 'YouTube';
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3000);
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${ytId}&format=json`, { signal: ac.signal });
+      if (res.ok) {
+        const d: any = await res.json();
+        if (typeof d?.title === 'string' && d.title.trim()) title = d.title.trim().slice(0, 190);
+        if (typeof d?.author_name === 'string' && d.author_name.trim()) channel = d.author_name.trim().slice(0, 100);
+      }
+    } catch { /* fallback title */ } finally {
+      clearTimeout(timer);
+    }
+    return {
+      id: `yt-${ytId}`,
+      youtube_video_id: ytId,
+      title,
+      description: `${title} — by ${channel}.`,
+      channel_id: `yt:${channel.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'youtube'}`,
+      channel_name: channel,
+      thumbnail_url: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+      duration_seconds: 0,
+      language: 'en',
+      difficulty: 'intermediate',
+      published_at: new Date().toISOString(),
+      category_id: null,
+      review_status: 'approved',
+      editorial_description: null,
+      featured: false,
+      category: null,
+    };
+  });
+}

@@ -32,8 +32,9 @@ export default function Watch() {
     setPlayerErr('');
   }, [id]);
 
+  const isYtFallback = id.startsWith('yt-');
   const video = useQuery({ queryKey: ['video', id], queryFn: async () => (await get<Video>(`/videos/${id}`)).data });
-  const state = useQuery({ queryKey: ['state', id], enabled: !!session, queryFn: async () => (await get<VideoState>(`/videos/${id}/state`)).data });
+  const state = useQuery({ queryKey: ['state', id], enabled: !!session && !isYtFallback, queryFn: async () => (await get<VideoState>(`/videos/${id}/state`)).data });
 
   const progress = useMutation({
     mutationFn: (b: { positionSeconds: number; completed?: boolean }) => send('POST', '/history', { videoId: id, ...b }),
@@ -57,8 +58,8 @@ export default function Watch() {
 
   const v = video.data!;
   const s = state.data;
-  const saved = session ? !!s?.saved : isLocalSaved(v.id);
-  const completed = session ? !!s?.history?.completed : isLocalCompleted(v.id);
+  const saved = session && !isYtFallback ? !!s?.saved : isLocalSaved(v.id);
+  const completed = session && !isYtFallback ? !!s?.history?.completed : isLocalCompleted(v.id);
   const posterThumb = thumbFor(v);
   const needAuth = (fn: () => void) => () => (session ? fn() : nav('/login', { state: { from: `/watch/${id}` } }));
 
@@ -99,9 +100,9 @@ export default function Watch() {
             startSeconds={seekStart ?? (s && !s.history?.completed ? s.history?.last_position_seconds : 0)}
             handleRef={handle}
             onError={setPlayerErr}
-            onProgress={(t) => session && t > 0 && progress.mutate({ positionSeconds: t })}
+            onProgress={(t) => session && !isYtFallback && t > 0 && progress.mutate({ positionSeconds: t })}
             onEnded={(t) => {
-              if (!session) recordLocalWatch(v, true);
+              if (!session || isYtFallback) recordLocalWatch(v, true);
               else progress.mutate({ positionSeconds: t, completed: true }, { onSuccess: () => pathId && send('POST', `/learning-paths/${pathId}/progress`, { videoId: id, completed: true }) });
             }}
           />
@@ -124,24 +125,28 @@ export default function Watch() {
             </div>
 
             <div className="row" style={{ gap: 8 }}>
-              <button
-                className={`btn pill ${saved ? 'active' : ''}`}
-                onClick={() => (session ? toggleSave.mutate() : toggleLocalSave(v))}
-                disabled={toggleSave.isPending}
-              >
-                {saved ? <Check size={16} /> : <Clock size={16} />} {saved ? 'In Watch later' : 'Watch later'}
-              </button>
-              <button
-                className={`btn pill ${completed ? 'active' : ''}`}
-                onClick={() => (session ? complete.mutate(!completed) : recordLocalWatch(v, !completed))}
-                disabled={complete.isPending}
-              >
-                <Check size={16} /> {completed ? 'Completed' : 'Mark completed'}
-              </button>
-              {session && (
-                <button className="btn pill" onClick={needAuth(() => setPlOpen(true))}>
-                  <ListPlus size={16} /> Playlist
-                </button>
+              {!isYtFallback && (
+                <>
+                  <button
+                    className={`btn pill ${saved ? 'active' : ''}`}
+                    onClick={() => (session ? toggleSave.mutate() : toggleLocalSave(v))}
+                    disabled={toggleSave.isPending}
+                  >
+                    {saved ? <Check size={16} /> : <Clock size={16} />} {saved ? 'In Watch later' : 'Watch later'}
+                  </button>
+                  <button
+                    className={`btn pill ${completed ? 'active' : ''}`}
+                    onClick={() => (session ? complete.mutate(!completed) : recordLocalWatch(v, !completed))}
+                    disabled={complete.isPending}
+                  >
+                    <Check size={16} /> {completed ? 'Completed' : 'Mark completed'}
+                  </button>
+                  {session && (
+                    <button className="btn pill" onClick={needAuth(() => setPlOpen(true))}>
+                      <ListPlus size={16} /> Playlist
+                    </button>
+                  )}
+                </>
               )}
               <button
                 className="btn pill"
@@ -177,7 +182,7 @@ export default function Watch() {
             </div>
           </div>
 
-          {session && (
+          {session && !isYtFallback && (
             <div className="row" style={{ gap: 2 }} role="group" aria-label="Rate this video">
               <span className="faint" style={{ marginRight: 6 }}>Your rating:</span>
               {[1, 2, 3, 4, 5].map((n) => (
@@ -221,7 +226,7 @@ export default function Watch() {
 
         <NotesEditor
           video={v}
-          signedIn={!!session}
+          signedIn={!!session && !isYtFallback}
           getTime={() => handle.current?.getTime() ?? s?.history?.last_position_seconds ?? 0}
           onSeek={(sec) => {
             if (!playing) {
