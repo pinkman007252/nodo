@@ -12,7 +12,7 @@ import { meetsMinimumDuration } from '../utils/duration.js';
 
 describe('localCatalog (HackerTube seed)', () => {
   it('enforces the 10-minute minimum, unique YouTube IDs, and valid categories on all videos', () => {
-    expect(LOCAL_VIDEOS.length).toBeGreaterThanOrEqual(4000);
+    expect(LOCAL_VIDEOS.length).toBeGreaterThanOrEqual(9000);
     const catIds = new Set(LOCAL_CATEGORIES.map((c) => c.id));
     const seenYt = new Set<string>();
     for (const v of LOCAL_VIDEOS) {
@@ -51,10 +51,10 @@ describe('localCatalog (HackerTube seed)', () => {
     expect(tagged.total).toBeGreaterThanOrEqual(1);
   });
 
-  it('populates all 12 categories with 300+ videos each, suggestions, related videos, and 20 learning paths', () => {
+  it('populates all 12 categories with 650+ videos each, suggestions, related videos, and 20 learning paths', () => {
     const cats = localCategoriesWithCounts();
     expect(cats.length).toBe(12);
-    expect(cats.every((c) => c.video_count >= 300)).toBe(true);
+    expect(cats.every((c) => c.video_count >= 650)).toBe(true);
     expect(cats.reduce((acc, c) => acc + c.video_count, 0)).toBe(LOCAL_VIDEOS.length);
 
     expect(localSuggest('Fourier').some((s) => s.type === 'video' || s.type === 'tag')).toBe(true);

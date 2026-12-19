@@ -156,15 +156,25 @@ function parseClockDur(str?: string): number {
   return 0;
 }
 
+const pubVideoCache = new Map<string, PublicSearchVideo>();
+
 /** Public YouTube search fallback for queries beyond the seeded catalog (cached, fast timeout). */
-export async function searchPublicYouTube(query: string, limit = 12): Promise<PublicSearchVideo[]> {
+export async function searchPublicYouTube(
+  query: string,
+  limit = 12,
+  opts: { longOnly?: boolean; minSeconds?: number; maxSeconds?: number | null } = {},
+): Promise<PublicSearchVideo[]> {
   const cleanQ = query.trim();
   if (cleanQ.length < 2) return [];
-  return cached(`pubsearch:${cleanQ.toLowerCase()}:${limit}`, async () => {
+  const minSec = opts.minSeconds ?? 600;
+  const maxSec = opts.maxSeconds ?? 43200;
+  const longFlag = opts.longOnly ? '1' : '0';
+  return cached(`pubsearch:${cleanQ.toLowerCase()}:${limit}:${longFlag}:${minSec}:${maxSec}`, async () => {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 3200);
+    const timer = setTimeout(() => ac.abort(), 3500);
     try {
-      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQ)}`;
+      const sp = opts.longOnly ? '&sp=EgIYAg%3D%3D' : '';
+      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQ)}${sp}`;
       const res = await fetch(url, {
         signal: ac.signal,
         headers: {
@@ -187,9 +197,9 @@ export async function searchPublicYouTube(query: string, limit = 12): Promise<Pu
           const title = (v.title?.runs?.map((r: any) => r.text).join('') || v.title?.simpleText || '').trim();
           const dur = parseClockDur(v.lengthText?.simpleText);
           const channel = (v.ownerText?.runs?.[0]?.text || v.longBylineText?.runs?.[0]?.text || 'YouTube').trim();
-          if (title && dur >= 120 && dur <= 43200) {
+          if (title && dur >= minSec && dur <= maxSec) {
             seen.add(v.videoId);
-            items.push({
+            const entry: PublicSearchVideo = {
               id: `yt-${v.videoId}`,
               youtube_video_id: v.videoId,
               title: title.slice(0, 190),
@@ -206,7 +216,10 @@ export async function searchPublicYouTube(query: string, limit = 12): Promise<Pu
               editorial_description: null,
               featured: false,
               category: null,
-            });
+            };
+            pubVideoCache.set(v.videoId, entry);
+            if (pubVideoCache.size > 1000) pubVideoCache.delete(pubVideoCache.keys().next().value as string);
+            items.push(entry);
           }
         }
         for (const val of Object.values(node)) {
@@ -225,6 +238,8 @@ export async function searchPublicYouTube(query: string, limit = 12): Promise<Pu
 
 export async function resolvePublicYouTubeVideo(ytId: string): Promise<PublicSearchVideo | null> {
   if (!YT_ID.test(ytId)) return null;
+  const cachedEntry = pubVideoCache.get(ytId);
+  if (cachedEntry && cachedEntry.duration_seconds > 0) return cachedEntry;
   return cached(`pubvid:${ytId}`, async () => {
     let title = `YouTube Video (${ytId})`;
     let channel = 'YouTube';

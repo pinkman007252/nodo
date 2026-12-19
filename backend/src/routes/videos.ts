@@ -63,12 +63,17 @@ const respondList = (query: z.infer<typeof videoListQuery>, includeYouTubeFallba
     query.q &&
     query.q.trim().length >= 2 &&
     query.page === 1 &&
-    !query.category &&
     !query.freshness &&
     !query.tag &&
     rows.length < query.pageSize
   ) {
-    const extra = await searchPublicYouTube(query.q, query.pageSize - rows.length);
+    const durRange = query.duration ? bucketRange(query.duration) : { min: 600, max: null };
+    const catHint = query.category ? ` ${query.category.replace(/-/g, ' ')}` : '';
+    const extra = await searchPublicYouTube(`${query.q}${catHint}`, query.pageSize - rows.length, {
+      longOnly: query.duration === '20-40' || query.duration === '40-60' || query.duration === '60+',
+      minSeconds: durRange.min,
+      maxSeconds: durRange.max ? durRange.max - 1 : 43200,
+    });
     const seen = new Set(rows.map((r: any) => r.youtube_video_id));
     const filtered = extra.filter((v) => !seen.has(v.youtube_video_id));
     rows = [...rows, ...filtered];
