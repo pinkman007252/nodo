@@ -51,7 +51,7 @@ describe('localCatalog (HackerTube seed)', () => {
     expect(tagged.total).toBeGreaterThanOrEqual(1);
   });
 
-  it('populates all 12 categories with 300+ videos each, suggestions, related videos, and 7 learning paths', () => {
+  it('populates all 12 categories with 300+ videos each, suggestions, related videos, and 20 learning paths', () => {
     const cats = localCategoriesWithCounts();
     expect(cats.length).toBe(12);
     expect(cats.every((c) => c.video_count >= 300)).toBe(true);
@@ -61,6 +61,6 @@ describe('localCatalog (HackerTube seed)', () => {
     const detail = getLocalVideoById(LOCAL_VIDEOS[0].id);
     expect(detail?.related.length).toBeGreaterThan(0);
     expect(detail?.related.every((r) => r.id !== LOCAL_VIDEOS[0].id)).toBe(true);
-    expect(LOCAL_PATHS.length).toBe(7);
+    expect(LOCAL_PATHS.length).toBeGreaterThanOrEqual(20);
   });
 });
