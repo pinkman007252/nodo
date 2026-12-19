@@ -41,11 +41,24 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
 
   useEffect(() => {
     let player: any; let timer: number | undefined; let dead = false; let wasPlaying = false;
-    const time = () => Math.floor(player?.getCurrentTime?.() ?? 0);
+    let lastKnownTime = Math.max(0, Math.floor(initRef.current.startSeconds));
+    const time = () => {
+      try {
+        const cur = player?.getCurrentTime?.();
+        if (typeof cur === 'number' && Number.isFinite(cur) && cur >= 0) {
+          lastKnownTime = Math.floor(cur);
+          return lastKnownTime;
+        }
+      } catch { /* ignore */ }
+      return lastKnownTime;
+    };
     const duration = () => Math.floor(player?.getDuration?.() ?? 0);
     const state = () => Number(player?.getPlayerState?.() ?? -1);
     const seekTo = (seconds: number) => {
-      try { player?.seekTo?.(Math.max(0, Math.floor(seconds)), true); } catch { /* ignore */ }
+      try {
+        lastKnownTime = Math.max(0, Math.floor(seconds));
+        player?.seekTo?.(lastKnownTime, true);
+      } catch { /* ignore */ }
     };
     const play = () => { try { player?.playVideo?.(); } catch { /* ignore */ } };
     const pause = () => { try { player?.pauseVideo?.(); } catch { /* ignore */ } };
@@ -59,25 +72,34 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
         videoId: youtubeId,
         playerVars: { autoplay: initAutoplay ? 1 : 0, start: Math.floor(initStart), playsinline: 1, rel: 0, origin: window.location.origin },
         events: {
-          onReady: () => { cb.current.onReady?.(); },
+          onReady: (e: any) => {
+            if (initRef.current.autoplay) {
+              try { e.target?.playVideo?.(); } catch { /* ignore */ }
+            }
+            cb.current.onReady?.();
+          },
           onStateChange: (e: any) => {
             const S = window.YT.PlayerState;
             window.clearInterval(timer);
             if (e.data === S.PLAYING) {
               wasPlaying = true;
-              cb.current.onPlay?.(time());
-              timer = window.setInterval(() => cb.current.onProgress?.(time()), 20000);
+              const t = time();
+              cb.current.onPlay?.(t);
+              cb.current.onProgress?.(Math.max(1, t));
+              timer = window.setInterval(() => cb.current.onProgress?.(Math.max(1, time())), 4000);
             }
             if (e.data === S.PAUSED) {
+              const t = time();
               if (wasPlaying) {
                 wasPlaying = false;
-                cb.current.onPause?.(time());
+                cb.current.onPause?.(t);
               }
-              cb.current.onProgress?.(time());
+              if (t > 0) cb.current.onProgress?.(t);
             }
             if (e.data === S.ENDED) {
               wasPlaying = false;
-              cb.current.onEnded?.(time());
+              const d = duration();
+              cb.current.onEnded?.(Math.max(time(), d));
             }
           },
           onError: (e: any) => {
@@ -91,7 +113,13 @@ export default function YouTubePlayer({ youtubeId, startSeconds = 0, autoplay = 
       });
     }).catch((e) => cb.current.onError?.(e.message));
 
-    return () => { dead = true; window.clearInterval(timer); try { cb.current.onProgress?.(time()); player?.destroy?.(); } catch { /* ignore */ } };
+    return () => {
+      dead = true;
+      window.clearInterval(timer);
+      const t = time();
+      if (wasPlaying || t > 0) cb.current.onProgress?.(Math.max(1, t));
+      try { player?.destroy?.(); } catch { /* ignore */ }
+    };
   }, [youtubeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="player"><div ref={host} /></div>;

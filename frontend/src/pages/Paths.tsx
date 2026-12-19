@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
 import { get } from '../services/api';
 import type { LearningPath } from '../types';
 import { usePreferences } from '../context/PreferencesContext';
@@ -36,8 +37,9 @@ export default function Paths() {
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(310px,1fr))' }}>
             {q.data.map((p) => {
               const done = p.progress?.completed_videos.length ?? 0;
+              const isCompleted = Boolean(p.progress?.completed);
               return (
-                <Link key={p.id} to={`/paths/${p.id}`} className="cat-card">
+                <Link key={p.id} to={`/paths/${p.id}`} className={`cat-card ${isCompleted ? 'path-completed' : ''}`}>
                   <PathMosaic path={p} />
                   <h3>{p.title}</h3>
                   <p className="muted" style={{ fontSize: 14 }}>{p.description}</p>
@@ -45,9 +47,15 @@ export default function Paths() {
                     <span className="badge">{cap(p.difficulty)}</span>
                     {p.category && <span className="badge">{p.category.name}</span>}
                   </div>
-                  <span className="faint">
-                    {p.progress ? (p.progress.completed ? 'Completed' : `${done} of ${p.videos.length} done`) : `${p.videos.length} talks`}
-                  </span>
+                  {isCompleted ? (
+                    <span className="badge ok" style={{ width: 'fit-content', gap: 5 }}>
+                      <Check size={13} /> Completed
+                    </span>
+                  ) : (
+                    <span className="faint">
+                      {p.progress ? `${done} of ${p.videos.length} done` : `${p.videos.length} talks`}
+                    </span>
+                  )}
                 </Link>
               );
             })}

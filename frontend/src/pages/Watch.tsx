@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, ExternalLink, Flame, ListPlus, Play, Star, Users } from 'lucide-react';
-import { get, send, ApiError } from '../services/api';
+import { Check, Clock, ExternalLink, Flame, Layers, ListPlus, Play, SkipForward, Star, Users } from 'lucide-react';
+import { API_BASE, get, send, ApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
-import type { Playlist, Video, VideoState } from '../types';
+import type { LearningPath, Playlist, Video, VideoState } from '../types';
 import { getParticipantId } from '../services/study';
 import YouTubePlayer, { type PlayerHandle } from '../components/YouTubePlayer';
 import NotesEditor from '../components/NotesEditor';
@@ -17,42 +17,73 @@ export default function Watch() {
   const { id = '' } = useParams();
   const [sp] = useSearchParams();
   const pathId = sp.get('path');
+  const autoplayParam = sp.get('autoplay') === '1';
   const { session, profile } = useAuth();
   const { isLocalSaved, toggleLocalSave, isLocalCompleted, recordLocalWatch, thumbFor } = usePreferences();
   const nav = useNavigate(); const qc = useQueryClient();
   const handle = useRef<PlayerHandle | null>(null);
+  const lastPosRef = useRef(0);
+  const endedRef = useRef(false);
   const [playerErr, setPlayerErr] = useState('');
   const [plOpen, setPlOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(autoplayParam);
   const [seekStart, setSeekStart] = useState<number | null>(null);
   const [startingStudy, setStartingStudy] = useState(false);
+  const [pathNotice, setPathNotice] = useState('');
 
   useEffect(() => {
-    setPlaying(false);
+    setPlaying(autoplayParam);
     setSeekStart(null);
     setPlayerErr('');
-  }, [id]);
+    setPathNotice('');
+    lastPosRef.current = 0;
+    endedRef.current = false;
+  }, [id, autoplayParam]);
 
   const isYtFallback = id.startsWith('yt-');
   const video = useQuery({ queryKey: ['video', id], queryFn: async () => (await get<Video>(`/videos/${id}`)).data });
   const state = useQuery({ queryKey: ['state', id], enabled: !!session && !isYtFallback, queryFn: async () => (await get<VideoState>(`/videos/${id}/state`)).data });
+  const pathQuery = useQuery({
+    queryKey: ['path', pathId],
+    enabled: Boolean(pathId),
+    queryFn: async () => (await get<LearningPath>(`/learning-paths/${pathId}`)).data,
+  });
 
   const progress = useMutation({
     mutationFn: (b: { positionSeconds: number; completed?: boolean }) => send('POST', '/history', { videoId: id, ...b }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['history'] }); qc.invalidateQueries({ queryKey: ['state', id] }); },
-  });
-  const complete = useMutation({
-    mutationFn: async (done: boolean) => {
-      await send('POST', '/history', { videoId: id, positionSeconds: handle.current?.getTime() ?? state.data?.history?.last_position_seconds ?? 0, completed: done });
-      if (pathId) await send('POST', `/learning-paths/${pathId}/progress`, { videoId: id, completed: done });
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['state', id] }); qc.invalidateQueries({ queryKey: ['history'] }); qc.invalidateQueries({ queryKey: ['paths'] }); qc.invalidateQueries({ queryKey: ['path'] }); qc.invalidateQueries({ queryKey: ['stats'] }); },
   });
   const toggleSave = useMutation({
     mutationFn: () => (state.data?.saved ? send('DELETE', `/library/saved/${id}`) : send('POST', '/library/saved', { videoId: id })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['state', id] }); qc.invalidateQueries({ queryKey: ['saved'] }); },
   });
   const rate = useMutation({ mutationFn: (rating: number) => send('PUT', `/videos/${id}/rating`, { rating }), onSuccess: () => qc.invalidateQueries({ queryKey: ['state', id] }) });
+
+  useEffect(() => {
+    const flushMidWatch = () => {
+      if (endedRef.current || !playing || isYtFallback || !session?.access_token) return;
+      const pos = Math.max(1, handle.current?.getTime() ?? lastPosRef.current);
+      if (pos <= 0) return;
+      try {
+        fetch(`${API_BASE}/api/history`, {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ videoId: id, positionSeconds: pos }),
+        })
+          .then(() => qc.invalidateQueries({ queryKey: ['history'] }))
+          .catch(() => {});
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('pagehide', flushMidWatch);
+    return () => {
+      window.removeEventListener('pagehide', flushMidWatch);
+      flushMidWatch();
+    };
+  }, [id, playing, isYtFallback, session?.access_token, qc]);
 
   if (video.isLoading) return <div className="container page"><div className="skel" style={{ aspectRatio: '16/9', maxWidth: 900 }} /></div>;
   if (video.isError) return <div className="container page"><ErrorState error={video.error} retry={video.error instanceof ApiError && video.error.status === 404 ? () => nav('/') : () => video.refetch()} /></div>;
@@ -64,9 +95,45 @@ export default function Watch() {
   const posterThumb = thumbFor(v);
   const needAuth = (fn: () => void) => () => (session ? fn() : nav('/login', { state: { from: `/watch/${id}` } }));
 
+  const activePath = pathQuery.data;
+  const pathVideos = activePath?.videos ?? [];
+  const pathIdx = pathVideos.findIndex((pv) => pv.id === id);
+  const nextInPath = pathIdx >= 0 && pathIdx + 1 < pathVideos.length ? pathVideos[pathIdx + 1] : null;
+
   const startPlayback = () => {
     setPlaying(true);
-    if (!session) recordLocalWatch(v);
+    const resumeAt = Math.max(1, seekStart ?? (s && !s.history?.completed ? s.history?.last_position_seconds ?? 0 : 0));
+    lastPosRef.current = resumeAt;
+    if (!session || isYtFallback) recordLocalWatch(v);
+    else progress.mutate({ positionSeconds: resumeAt });
+  };
+
+  const handleVideoEnded = async (t: number) => {
+    endedRef.current = true;
+    const finalSec = Math.max(1, t, v.duration_seconds || 0);
+    if (!session || isYtFallback) {
+      recordLocalWatch(v, true);
+      if (pathId && nextInPath) {
+        setPathNotice(`Lesson finished! Starting next: ${nextInPath.title}…`);
+        window.setTimeout(() => nav(`/watch/${nextInPath.id}?path=${pathId}&autoplay=1`), 700);
+      }
+      return;
+    }
+    try {
+      await progress.mutateAsync({ positionSeconds: finalSec, completed: true });
+      if (pathId) {
+        await send('POST', `/learning-paths/${pathId}/progress`, { videoId: id, completed: true });
+        qc.invalidateQueries({ queryKey: ['paths'] });
+        qc.invalidateQueries({ queryKey: ['path', pathId] });
+        qc.invalidateQueries({ queryKey: ['stats'] });
+        if (nextInPath) {
+          setPathNotice(`Lesson completed! Auto-playing next: ${nextInPath.title}…`);
+          window.setTimeout(() => nav(`/watch/${nextInPath.id}?path=${pathId}&autoplay=1`), 700);
+        } else {
+          setPathNotice('Course completed! Every video in this learning path is done.');
+        }
+      }
+    } catch { /* ignore transient end save error */ }
   };
 
   return (
@@ -101,12 +168,42 @@ export default function Watch() {
             startSeconds={seekStart ?? (s && !s.history?.completed ? s.history?.last_position_seconds : 0)}
             handleRef={handle}
             onError={setPlayerErr}
-            onProgress={(t) => session && !isYtFallback && t > 0 && progress.mutate({ positionSeconds: t })}
-            onEnded={(t) => {
-              if (!session || isYtFallback) recordLocalWatch(v, true);
-              else progress.mutate({ positionSeconds: t, completed: true }, { onSuccess: () => pathId && send('POST', `/learning-paths/${pathId}/progress`, { videoId: id, completed: true }) });
+            onPlay={(t) => {
+              const pos = Math.max(1, t);
+              lastPosRef.current = pos;
+              if (session && !isYtFallback) progress.mutate({ positionSeconds: pos });
+              else recordLocalWatch(v);
             }}
+            onProgress={(t) => {
+              if (t > 0) {
+                lastPosRef.current = t;
+                if (session && !isYtFallback) progress.mutate({ positionSeconds: t });
+              }
+            }}
+            onEnded={handleVideoEnded}
           />
+        )}
+
+        {activePath && (
+          <div className="panel path-watch-bar">
+            <div className="row between" style={{ gap: 10 }}>
+              <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+                <Link to={`/paths/${activePath.id}`} className="row" style={{ gap: 6, color: 'var(--accent)', fontSize: 13, fontWeight: 700 }}>
+                  <Layers size={14} /> {activePath.title}
+                </Link>
+                <span className="faint">
+                  {pathIdx >= 0 ? `Lesson ${pathIdx + 1} of ${pathVideos.length}` : `${pathVideos.length} lessons`}
+                  {nextInPath ? ` · Up next: ${nextInPath.title}` : ' · Final lesson'}
+                </span>
+              </div>
+              {nextInPath && (
+                <Link className="btn sm pill" to={`/watch/${nextInPath.id}?path=${activePath.id}&autoplay=1`}>
+                  <SkipForward size={14} /> Next lesson
+                </Link>
+              )}
+            </div>
+            {pathNotice && <div className="alert info" style={{ marginTop: 8 }}>{pathNotice}</div>}
+          </div>
         )}
 
         <div className="stack">
@@ -135,13 +232,11 @@ export default function Watch() {
                   >
                     {saved ? <Check size={16} /> : <Clock size={16} />} {saved ? 'In Watch later' : 'Watch later'}
                   </button>
-                  <button
-                    className={`btn pill ${completed ? 'active' : ''}`}
-                    onClick={() => (session ? complete.mutate(!completed) : recordLocalWatch(v, !completed))}
-                    disabled={complete.isPending}
-                  >
-                    <Check size={16} /> {completed ? 'Completed' : 'Mark completed'}
-                  </button>
+                  {completed && (
+                    <span className="badge ok" title="Earned by watching this video to the end" style={{ height: 36, padding: '0 12px', gap: 5 }}>
+                      <Check size={15} /> Completed
+                    </span>
+                  )}
                   {session && (
                     <button className="btn pill" onClick={needAuth(() => setPlOpen(true))}>
                       <ListPlus size={16} /> Playlist
@@ -194,7 +289,7 @@ export default function Watch() {
               ))}
             </div>
           )}
-          {[complete, toggleSave, rate].map((m, i) => m.isError && <ErrorState key={i} error={m.error} />)}
+          {[progress, toggleSave, rate].map((m, i) => m.isError && <ErrorState key={i} error={m.error} />)}
         </div>
 
         <div className="panel stack">

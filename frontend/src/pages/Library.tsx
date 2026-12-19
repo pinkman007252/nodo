@@ -24,10 +24,10 @@ export default function Library() {
         saved.data?.length ? <VideoGrid videos={saved.data.map((s) => s.video)} /> : <Empty title="Nothing saved yet" body="Use the bookmark on any video to keep it here." action={<Link className="btn primary" to="/explore">Explore topics</Link>} />)}
       {tab === 'playlists' && <Playlists />}
       {tab === 'continue' && (hist.isError ? <ErrorState error={hist.error} /> : (() => { const items = (hist.data ?? []).filter((h) => !h.completed && h.last_position_seconds > 0);
-        return items.length ? <div className="grid">{items.map((h) => <VideoCard key={h.id} video={h.video} showWhy={false} progress={(h.last_position_seconds / h.video.duration_seconds) * 100} />)}</div>
-          : <Empty title="Nothing in progress" body="Videos you start but don’t finish appear here." />; })())}
+        return items.length ? <div className="grid">{items.map((h) => <VideoCard key={h.id} video={h.video} showWhy={false} progress={h.video.duration_seconds ? Math.min(100, (h.last_position_seconds / h.video.duration_seconds) * 100) : 5} />)}</div>
+          : <Empty title="Nothing in progress" body="Videos you start but leave before finishing appear here." />; })())}
       {tab === 'completed' && (hist.isError ? <ErrorState error={hist.error} /> : (() => { const items = (hist.data ?? []).filter((h) => h.completed);
-        return items.length ? <VideoGrid videos={items.map((h) => h.video)} /> : <Empty title="No completed videos" body="Mark a video as completed, or finish it, and it will show up here." />; })())}
+        return items.length ? <VideoGrid videos={items.map((h) => h.video)} /> : <Empty title="No completed videos" body="Watch a video all the way to the end and it will show up here." />; })())}
     </div>
   );
 }
