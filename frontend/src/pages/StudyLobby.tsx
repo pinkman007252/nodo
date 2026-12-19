@@ -23,13 +23,14 @@ export default function StudyLobby() {
   const [joinInput, setJoinInput] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinErr, setJoinErr] = useState('');
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const publicRooms = useQuery({
     queryKey: ['study-public-rooms'],
     queryFn: () => get<PublicStudyRoomSummary[]>('/study/rooms'),
     staleTime: 0,
     refetchOnMount: 'always',
-    refetchInterval: 4000,
+    refetchInterval: 8000,
   });
 
   const activeName = nickname.trim() || getStudyName(profile?.display_name);
@@ -193,10 +194,13 @@ export default function StudyLobby() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => publicRooms.refetch()}
-            disabled={publicRooms.isFetching}
+            onClick={async () => {
+              setManualRefreshing(true);
+              try { await publicRooms.refetch(); } finally { setManualRefreshing(false); }
+            }}
+            disabled={manualRefreshing}
           >
-            <RefreshCw size={15} /> Refresh
+            <RefreshCw size={15} /> {manualRefreshing ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
 
