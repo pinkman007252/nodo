@@ -6,6 +6,7 @@ import { get, send, ApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { Playlist, Video, VideoState } from '../types';
+import { getParticipantId } from '../services/study';
 import YouTubePlayer, { type PlayerHandle } from '../components/YouTubePlayer';
 import NotesEditor from '../components/NotesEditor';
 import { ErrorState, Modal } from '../components/ui';
@@ -157,6 +158,7 @@ export default function Watch() {
                     const hostName = profile?.display_name || localStorage.getItem('nerdstream.studyName') || 'Host';
                     const room = await send<{ code: string }>('POST', '/study/rooms', {
                       hostName,
+                      participantId: getParticipantId(),
                       isPublic: false,
                       video: {
                         id: v.id,

@@ -81,4 +81,44 @@ describe('study rooms (watch party)', () => {
     const badUrl = await request(app).post(`/api/study/rooms/${code}/queue`).send({ url: 'https://example.com/nope' });
     expect(badUrl.status).toBe(400);
   });
+
+  it('closes and removes a public study room once everyone leaves', async () => {
+    const created = await request(app).post('/api/study/rooms').send({
+      hostName: 'Zameer',
+      isPublic: true,
+      participantId: 'host-1',
+    });
+    const code = created.body.data.code as string;
+
+    await request(app).post(`/api/study/rooms/${code}/join`).send({
+      participantId: 'guest-2',
+      name: 'Guest2',
+    });
+
+    let pub = await request(app).get('/api/study/rooms');
+    expect(pub.body.data).toHaveLength(1);
+    expect(pub.body.data[0].participantCount).toBe(2);
+
+    const afterOneLeaves = await request(app).post(`/api/study/rooms/${code}/leave`).send({
+      participantId: 'guest-2',
+    });
+    expect(afterOneLeaves.status).toBe(200);
+    expect(afterOneLeaves.body.data.closed).toBe(false);
+
+    pub = await request(app).get('/api/study/rooms');
+    expect(pub.body.data).toHaveLength(1);
+    expect(pub.body.data[0].participantCount).toBe(1);
+
+    const afterAllLeave = await request(app).post(`/api/study/rooms/${code}/leave`).send({
+      participantId: 'host-1',
+    });
+    expect(afterAllLeave.status).toBe(200);
+    expect(afterAllLeave.body.data.closed).toBe(true);
+
+    pub = await request(app).get('/api/study/rooms');
+    expect(pub.body.data).toHaveLength(0);
+
+    const fetchClosed = await request(app).get(`/api/study/rooms/${code}`);
+    expect(fetchClosed.status).toBe(404);
+  });
 });

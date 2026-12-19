@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import type { Meta } from '../types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:4000';
+export const API_BASE = BASE;
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }

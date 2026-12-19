@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import YouTubePlayer, { type PlayerHandle } from '../components/YouTubePlayer';
 import { Modal } from '../components/ui';
-import { ApiError, get, send } from '../services/api';
+import { API_BASE, ApiError, get, send } from '../services/api';
 import { supabase, supabaseConfigured } from '../services/supabase';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -68,6 +68,7 @@ export default function StudyRoomPage() {
   const clockOffsetRef = useRef(0);
   const roomRef = useRef<StudyRoom | null>(null);
   roomRef.current = room;
+  const leftExplicitlyRef = useRef(false);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -163,6 +164,24 @@ export default function StudyRoomPage() {
     }
     joinAndFetch();
 
+    const mountedAt = Date.now();
+    leftExplicitlyRef.current = false;
+
+    const sendLeaveKeepalive = () => {
+      if (leftExplicitlyRef.current) return;
+      leftExplicitlyRef.current = true;
+      try {
+        fetch(`${API_BASE}/api/study/rooms/${cleanCode}/leave`, {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ participantId }),
+        }).catch(() => {});
+      } catch { /* ignore */ }
+    };
+
+    window.addEventListener('pagehide', sendLeaveKeepalive);
+
     const poll = window.setInterval(async () => {
       if (pendingPatchesRef.current > 0 || Date.now() < localLockUntilRef.current) return;
       try {
@@ -176,12 +195,20 @@ export default function StudyRoomPage() {
         if (acceptServerRoom(latest)) {
           syncPlayerToRoom(latest);
         }
-      } catch { /* ignore transient poll failure */ }
+      } catch (err) {
+        if (alive && err instanceof ApiError && err.status === 404) {
+          setLoadErr(err.message);
+        }
+      }
     }, 3000);
 
     return () => {
       alive = false;
       window.clearInterval(poll);
+      window.removeEventListener('pagehide', sendLeaveKeepalive);
+      if (Date.now() - mountedAt > 400) {
+        sendLeaveKeepalive();
+      }
     };
   }, [cleanCode, participantId, myName, acceptServerRoom, syncPlayerToRoom]);
 
@@ -455,10 +482,18 @@ export default function StudyRoomPage() {
   const currentSlider = scrubber ?? localTime;
   const remaining = totalDur > 0 ? Math.max(0, totalDur - currentSlider) : 0;
 
+  async function handleLeaveRoom() {
+    leftExplicitlyRef.current = true;
+    try {
+      await send('POST', `/study/rooms/${cleanCode}/leave`, { participantId });
+    } catch { /* ignore */ }
+    nav('/study');
+  }
+
   return (
     <div className="study-room-shell">
       <header className="study-topbar">
-        <button type="button" className="btn ghost icon-btn" aria-label="Back to Join Study" onClick={() => nav('/study')}>
+        <button type="button" className="btn ghost icon-btn" aria-label="Back to Join Study" onClick={handleLeaveRoom}>
           <ChevronLeft size={20} />
         </button>
 

@@ -27,7 +27,9 @@ export default function StudyLobby() {
   const publicRooms = useQuery({
     queryKey: ['study-public-rooms'],
     queryFn: () => get<PublicStudyRoomSummary[]>('/study/rooms'),
-    refetchInterval: 8000,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: 4000,
   });
 
   const activeName = nickname.trim() || getStudyName(profile?.display_name);

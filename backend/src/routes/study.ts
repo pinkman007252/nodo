@@ -52,7 +52,8 @@ const serializeRoom = (room: StudyRoom) => ({ ...room, serverTime: Date.now() })
 
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
-const PARTICIPANT_TTL_MS = 60 * 1000;
+const PARTICIPANT_TTL_MS = 18 * 1000;
+const EMPTY_GRACE_MS = 15 * 1000;
 const rooms = new Map<string, StudyRoom>();
 
 export const clearStudyRooms = () => rooms.clear();
@@ -76,6 +77,9 @@ function pruneRooms() {
       continue;
     }
     room.participants = room.participants.filter((p) => now - p.lastSeenAt < PARTICIPANT_TTL_MS);
+    if (room.participants.length === 0 && now - room.updatedAt > EMPTY_GRACE_MS) {
+      rooms.delete(code);
+    }
   }
 }
 
@@ -124,6 +128,10 @@ const createRoomSchema = z.object({
 const joinSchema = z.object({
   participantId: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(40).default('Guest'),
+});
+
+const leaveSchema = z.object({
+  participantId: z.string().trim().min(1).max(80),
 });
 
 const patchRoomSchema = z.object({
@@ -196,7 +204,7 @@ const router = Router();
 router.get('/rooms', asyncHandler(async (_req, res) => {
   pruneRooms();
   const list = [...rooms.values()]
-    .filter((r) => r.isPublic)
+    .filter((r) => r.isPublic && r.participants.length > 0)
     .sort((a, b) => b.participants.length - a.participants.length || b.updatedAt - a.updatedAt)
     .slice(0, 30)
     .map((r) => ({
@@ -205,7 +213,7 @@ router.get('/rooms', asyncHandler(async (_req, res) => {
       hostName: r.hostName,
       isPublic: r.isPublic,
       currentVideo: r.currentVideo,
-      participantCount: Math.max(1, r.participants.length),
+      participantCount: r.participants.length,
       participants: r.participants.slice(0, 5),
       createdAt: r.createdAt,
     }));
@@ -269,6 +277,40 @@ router.post('/rooms/:code/join', asyncHandler(async (req, res) => {
     if (room.messages.length > 100) room.messages = room.messages.slice(-100);
   }
   ok(res, serializeRoom(room));
+}));
+
+router.post('/rooms/:code/leave', asyncHandler(async (req, res) => {
+  const code = req.params.code.trim().toLowerCase();
+  if (!/^[a-z0-9]{6}$/.test(code)) {
+    throw new ApiError(400, 'invalid_code', 'Study room code must be 6 letters or numbers.');
+  }
+  const room = rooms.get(code);
+  if (!room) return ok(res, { closed: true, code });
+
+  const b = leaveSchema.parse(req.body ?? {});
+  const departing = room.participants.find((p) => p.id === b.participantId);
+  room.participants = room.participants.filter((p) => p.id !== b.participantId);
+
+  if (room.participants.length === 0) {
+    rooms.delete(code);
+    return ok(res, { closed: true, code });
+  }
+
+  const now = Date.now();
+  if (departing) {
+    room.messages.push({
+      id: `sys-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      senderId: 'system',
+      senderName: departing.name,
+      text: `${departing.name} left the study room`,
+      createdAt: new Date(now).toISOString(),
+      kind: 'system',
+    });
+    if (room.messages.length > 100) room.messages = room.messages.slice(-100);
+  }
+  room.version += 1;
+  room.updatedAt = now;
+  ok(res, { closed: false, room: serializeRoom(room) });
 }));
 
 router.patch('/rooms/:code', asyncHandler(async (req, res) => {
