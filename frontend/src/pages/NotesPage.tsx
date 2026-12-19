@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Pencil, Pin, Trash2 } from 'lucide-react';
+import { Download, ExternalLink, Pencil, Pin, Trash2 } from 'lucide-react';
 import { get, send } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
@@ -12,6 +12,7 @@ import {
   getLocalNotes, getNoteImages, noteHasCheckboxes, noteHasImages,
   noteSearchText, saveLocalNote, toggleRichCheckbox,
 } from '../utils/noteFormat';
+import { downloadNotesAsPdf } from '../utils/notePdf';
 import NoteRenderer from '../components/NoteRenderer';
 import { KeepBlockComposer } from '../components/NotesEditor';
 import { Empty, ErrorState, Modal, VideoGridSkeleton } from '../components/ui';
@@ -25,6 +26,7 @@ export default function NotesPage() {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<FilterKind>('all');
   const [editing, setEditing] = useState<Note | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [localNotes, setLocalNotes] = useState<Note[]>(() => getLocalNotes());
 
   const remote = useQuery({
@@ -114,10 +116,25 @@ export default function NotesPage() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search notes, headings, tasks, or video…"
         />
-        <div className="chips">
-          <button className={`chip ${kind === 'all' ? 'on' : ''}`} onClick={() => setKind('all')}>All</button>
-          <button className={`chip ${kind === 'tasks' ? 'on' : ''}`} onClick={() => setKind('tasks')}>With checkboxes</button>
-          <button className={`chip ${kind === 'images' ? 'on' : ''}`} onClick={() => setKind('images')}>With images</button>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <div className="chips">
+            <button className={`chip ${kind === 'all' ? 'on' : ''}`} onClick={() => setKind('all')}>All</button>
+            <button className={`chip ${kind === 'tasks' ? 'on' : ''}`} onClick={() => setKind('tasks')}>With checkboxes</button>
+            <button className={`chip ${kind === 'images' ? 'on' : ''}`} onClick={() => setKind('images')}>With images</button>
+          </div>
+          {allNotes.length > 0 && (
+            <button
+              type="button"
+              className="btn pill"
+              disabled={exportingId === 'all'}
+              onClick={async () => {
+                setExportingId('all');
+                try { await downloadNotesAsPdf(allNotes); } finally { setExportingId(null); }
+              }}
+            >
+              <Download size={15} /> {exportingId === 'all' ? 'Preparing PDF…' : 'Download all PDF'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -151,6 +168,19 @@ export default function NotesPage() {
                       onClick={() => patchMutation.mutate({ note: n, content: encodeRichNote({ ...doc, pinned: !doc.pinned }) })}
                     >
                       <Pin size={14} fill={doc.pinned ? 'currentColor' : 'none'} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm icon-btn"
+                      aria-label="Download note as PDF"
+                      title="Download PDF"
+                      disabled={exportingId === n.id}
+                      onClick={async () => {
+                        setExportingId(n.id);
+                        try { await downloadNotesAsPdf([n]); } finally { setExportingId(null); }
+                      }}
+                    >
+                      <Download size={14} />
                     </button>
                     <button type="button" className="btn ghost sm icon-btn" aria-label="Edit note" onClick={() => setEditing(n)}>
                       <Pencil size={14} />

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowUp, Camera, CheckSquare, Clock, Heading1, Heading2,
+  ArrowDown, ArrowUp, Camera, CheckSquare, Clock, Download, Heading1, Heading2,
   ImagePlus, List, ListOrdered, Maximize2, Minimize2, Palette, Pencil,
   Pin, Trash2, Type, X,
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import {
   NOTE_COLORS, noteHasVisibleContent, saveImageData, saveLocalNote,
   toggleRichCheckbox, type BlockType, type NoteBlock, type NoteColor,
 } from '../utils/noteFormat';
+import { downloadNotesAsPdf } from '../utils/notePdf';
 import { ErrorState } from './ui';
 import NoteRenderer from './NoteRenderer';
 
@@ -444,6 +445,7 @@ export default function NotesEditor({
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Note | null>(null);
   const [composerKey, setComposerKey] = useState(0);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [localList, setLocalList] = useState<Note[]>(() => getLocalNotes(video.id));
 
   useEffect(() => {
@@ -538,11 +540,31 @@ export default function NotesEditor({
 
   return (
     <div className="panel stack" style={{ gap: 16 }}>
-      <div className="row between">
+      <div className="row between" style={{ gap: 10 }}>
         <div>
           <h3>Your notes</h3>
           {!signedIn && <p className="faint">Saved in this browser. Log in to sync notes across devices.</p>}
         </div>
+        {notes.length > 0 && (
+          <button
+            type="button"
+            className="btn sm pill"
+            disabled={exportingId === 'all'}
+            onClick={async () => {
+              setExportingId('all');
+              try {
+                await downloadNotesAsPdf(
+                  notes.map((n) => (n.video ? n : { ...n, video })),
+                  { headerLabel: video.title },
+                );
+              } finally {
+                setExportingId(null);
+              }
+            }}
+          >
+            <Download size={14} /> {exportingId === 'all' ? 'Preparing PDF…' : 'Download PDF'}
+          </button>
+        )}
       </div>
 
       <KeepBlockComposer
@@ -578,6 +600,23 @@ export default function NotesEditor({
                       onClick={() => patchMutation.mutate({ note: n, content: encodeRichNote({ ...doc, pinned: !doc.pinned }) })}
                     >
                       <Pin size={14} fill={doc.pinned ? 'currentColor' : 'none'} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm icon-btn"
+                      aria-label="Download note as PDF"
+                      title="Download PDF"
+                      disabled={exportingId === n.id}
+                      onClick={async () => {
+                        setExportingId(n.id);
+                        try {
+                          await downloadNotesAsPdf([n.video ? n : { ...n, video }]);
+                        } finally {
+                          setExportingId(null);
+                        }
+                      }}
+                    >
+                      <Download size={14} />
                     </button>
                     <button type="button" className="btn ghost sm icon-btn" aria-label="Edit note" onClick={() => setEditing(n)}>
                       <Pencil size={14} />
